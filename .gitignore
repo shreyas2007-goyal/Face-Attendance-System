@@ -25,6 +25,7 @@ venv/
 dataset/
 trainer/
 models/
+!web/public/models/
 encodings.pkl
 face_recognizer.yml
 

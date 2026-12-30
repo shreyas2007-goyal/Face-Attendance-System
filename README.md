@@ -1,6 +1,9 @@
 # Face Attendance System
 
-A modern Face Recognition-Based Attendance Management System built using Python, OpenCV, Tkinter, and SQLite. The system automates attendance tracking by recognizing registered students through facial recognition, reducing manual effort and improving accuracy.
+A modern Face Recognition-Based Attendance Management System built using Python, OpenCV, Tkinter, and SQLite — now paired with the **Face Attendance System Recognizer** web UI hosted live on Vercel.
+
+**Live Web App:** https://face-attendance-system-recognizer.vercel.app  
+**Web UI Source:** [`web/`](./web) (Next.js App Router, TypeScript, Tailwind CSS v4, Recharts, `@vladmandic/face-api`, IndexedDB)
 
 ---
 

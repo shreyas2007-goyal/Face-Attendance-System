@@ -1,0 +1,180 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #F8FAFC;
+  --bg-sidebar: #F1F5F9;
+  --bg-surface: #FFFFFF;
+  --bg-raised: #F1F5F9;
+  --border-hairline: rgba(15, 23, 42, 0.09);
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-subtle: rgba(37, 99, 235, 0.10);
+  --status-present: #059669;
+  --status-present-bg: rgba(16, 185, 129, 0.12);
+  --status-late: #D97706;
+  --status-late-bg: rgba(245, 158, 11, 0.12);
+  --status-absent: #DC2626;
+  --status-absent-bg: rgba(239, 68, 68, 0.10);
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0B0F19;
+  --bg-sidebar: #090C14;
+  --bg-surface: #111827;
+  --bg-raised: #1A2233;
+  --border-hairline: rgba(226, 232, 240, 0.08);
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #7C8AA0;
+  --accent: #3B82F6;
+  --accent-hover: #2563EB;
+  --accent-subtle: rgba(59, 130, 246, 0.15);
+  --status-present: #34D399;
+  --status-present-bg: rgba(16, 185, 129, 0.14);
+  --status-late: #FBBF24;
+  --status-late-bg: rgba(245, 158, 11, 0.14);
+  --status-absent: #F87171;
+  --status-absent-bg: rgba(239, 68, 68, 0.14);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.surface-raised {
+  background-color: var(--bg-raised);
+  border: 1px solid var(--border-hairline);
+}
+
+.hairline-b {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.hairline-r {
+  border-right: 1px solid var(--border-hairline);
+}
+
+.hairline-t {
+  border-top: 1px solid var(--border-hairline);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ease-ui {
+  transition-timing-function: var(--ease-standard);
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-view-enter {
+  animation: view-enter 280ms var(--ease-standard) both;
+}
+
+/* Signature hairline optical viewfinder brackets */
+.viewfinder-bracket {
+  position: relative;
+}
+.viewfinder-bracket::before,
+.viewfinder-bracket::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  border-color: rgba(148, 163, 184, 0.45);
+  z-index: 10;
+}
+.viewfinder-bracket::before {
+  top: 12px;
+  left: 12px;
+  border-top: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-left: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-top-left-radius: 4px;
+}
+.viewfinder-bracket::after {
+  top: 12px;
+  right: 12px;
+  border-top: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-right: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-top-right-radius: 4px;
+}
+.viewfinder-bracket-bottom::before,
+.viewfinder-bracket-bottom::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 10;
+}
+.viewfinder-bracket-bottom::before {
+  bottom: 12px;
+  left: 12px;
+  border-bottom: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-left: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-bottom-left-radius: 4px;
+}
+.viewfinder-bracket-bottom::after {
+  bottom: 12px;
+  right: 12px;
+  border-bottom: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-right: 1.5px solid rgba(148, 163, 184, 0.55);
+  border-bottom-right-radius: 4px;
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.45);
+}
+
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
