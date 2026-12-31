@@ -1,4 +1,5 @@
-import type { AttendanceRecord, Student } from "@/types/attendance";
+import type { AttendanceRecord, ClassSession, Student } from "@/types/attendance";
+import { formatEntryDelta } from "@/lib/date";
 
 /**
  * Prevents spreadsheet formula injection (CWE-1236) when exported CSVs are opened
@@ -33,16 +34,32 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/**
- * Matches Python attendance.py CSV export headers verbatim:
- * Student Name, Date, Time, Status
- */
-export function exportAttendanceCsv(records: AttendanceRecord[], filename = "attendance_records.csv") {
-  const header = ["Student Name", "Date", "Time", "Status"];
+export function exportAttendanceCsv(
+  records: AttendanceRecord[],
+  filename = "attendance_records.csv"
+) {
+  const header = [
+    "Student Name",
+    "Class",
+    "Date",
+    "Entry Time",
+    "Class Window",
+    "Delta",
+    "Status",
+  ];
   const rows = records.map((r) => [
     sanitizeCsvCell(r.studentName),
+    sanitizeCsvCell(r.className || "General"),
     sanitizeCsvCell(r.attendanceDate),
     sanitizeCsvCell(r.attendanceTime),
+    sanitizeCsvCell(
+      r.scheduledEntryTime && r.closingTime
+        ? `${r.scheduledEntryTime} - ${r.closingTime}`
+        : r.closingTime
+          ? `Cutoff ${r.closingTime}`
+          : "—"
+    ),
+    sanitizeCsvCell(formatEntryDelta(r.deltaMinutes)),
     sanitizeCsvCell(r.status),
   ]);
   const csv = [header.join(","), ...rows.map((row) => row.join(","))].join("\r\n");
@@ -51,9 +68,11 @@ export function exportAttendanceCsv(records: AttendanceRecord[], filename = "att
 
 export function exportStudentsCsv(
   students: Student[],
+  classes: ClassSession[],
   sampleCountMap: Map<string, number>,
   filename = "registered_students.csv"
 ) {
+  const classMap = new Map(classes.map((c) => [c.id, `${c.name} (${c.section || c.code})`]));
   const header = [
     "Name",
     "Registration No",
@@ -62,6 +81,7 @@ export function exportStudentsCsv(
     "Branch",
     "Section",
     "Batch",
+    "Classes",
     "Face Samples",
   ];
   const rows = students.map((s) => [
@@ -72,6 +92,12 @@ export function exportStudentsCsv(
     sanitizeCsvCell(s.branch),
     sanitizeCsvCell(s.section),
     sanitizeCsvCell(s.batch),
+    sanitizeCsvCell(
+      (s.classIds ?? [])
+        .map((id) => classMap.get(id))
+        .filter(Boolean)
+        .join("; ")
+    ),
     sanitizeCsvCell(sampleCountMap.get(s.id) ?? 0),
   ]);
   const csv = [header.join(","), ...rows.map((row) => row.join(","))].join("\r\n");

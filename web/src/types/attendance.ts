@@ -1,6 +1,7 @@
 export type AppTab =
   | "overview"
   | "recognize"
+  | "classes"
   | "students"
   | "attendance"
   | "settings";
@@ -8,6 +9,21 @@ export type AppTab =
 export type AttendanceStatus = "Present" | "Late";
 
 export type DetectorBackend = "tiny" | "ssd";
+
+export type TinyInputSize = 320 | 416;
+
+export interface ClassSession {
+  id: string;
+  name: string;
+  code: string;
+  department: string;
+  section: string;
+  room: string;
+  entryTime: string; // HH:MM scheduled start
+  closingTime: string; // HH:MM cutoff for Present vs Late
+  createdAt: string;
+  isSample?: boolean;
+}
 
 export interface Student {
   id: string;
@@ -18,6 +34,7 @@ export interface Student {
   section: string;
   batch: string;
   roll: string;
+  classIds: string[];
   createdAt: string;
   isSample?: boolean;
 }
@@ -35,8 +52,13 @@ export interface AttendanceRecord {
   id: string;
   studentId?: string;
   studentName: string;
-  attendanceDate: string; // DD-MM-YYYY (matches database.py)
-  attendanceTime: string; // HH:MM:SS (matches database.py)
+  classId: string;
+  className: string;
+  attendanceDate: string; // DD-MM-YYYY
+  attendanceTime: string; // HH:MM:SS exact entry time
+  scheduledEntryTime?: string; // HH:MM class start
+  closingTime?: string; // HH:MM class cutoff
+  deltaMinutes?: number; // actual entry minus scheduledEntryTime
   status: AttendanceStatus;
   confidence?: number;
   source: "webcam" | "photo" | "manual" | "sample";
@@ -45,11 +67,18 @@ export interface AttendanceRecord {
 }
 
 export interface RecognitionSettings {
-  closingTime: string; // HH:MM, e.g. 09:30
-  distanceThreshold: number; // Euclidean distance, default 0.52
+  closingTime: string; // fallback cutoff when no class is selected
+  entryTime: string; // fallback entry time when no class is selected
+  activeClassId: string; // "" = General window
+  matchOnlyActiveClass: boolean;
+  distanceThreshold: number;
   detector: DetectorBackend;
+  tinyInputSize: TinyInputSize;
   showLandmarks: boolean;
   autoMarkAttendance: boolean;
+  soundEnabled: boolean;
+  hideUnknownInProjector: boolean;
+  kioskPinHash: string; // SHA-256 hex digest of optional 4-digit PIN
   captureTarget: 10 | 25 | 50;
   theme: "dark" | "light";
 }
@@ -74,7 +103,7 @@ export interface MatchResult {
   matched: boolean;
   student: Student | null;
   distance: number;
-  confidence: number; // 0-100
+  confidence: number;
   label: string;
 }
 
@@ -82,16 +111,19 @@ export interface SessionEvent {
   id: string;
   studentName: string;
   registration?: string;
+  className: string;
   status: AttendanceStatus | "Already marked" | "Recognized" | "Unknown";
   confidence: number;
   distance: number;
   timestamp: string;
+  deltaMinutes?: number;
   source: "webcam" | "photo";
 }
 
 export interface BackupPayload {
-  schemaVersion: 1;
+  schemaVersion: 2;
   exportedAt: string;
+  classes: ClassSession[];
   students: Student[];
   faceSamples: FaceSample[];
   attendance: AttendanceRecord[];

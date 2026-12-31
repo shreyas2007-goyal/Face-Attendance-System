@@ -20,54 +20,102 @@ import {
 import type {
   AppTab,
   AttendanceRecord,
+  ClassSession,
   FaceSample,
   Student,
 } from "@/types/attendance";
-import { dmyToShortLabel, formatDateDMY, getInitials, getLastNDatesDMY } from "@/lib/date";
+import {
+  dmyToShortLabel,
+  formatDateDMY,
+  formatEntryDelta,
+  getInitials,
+  getLastNDatesDMY,
+} from "@/lib/date";
 import { exportAttendanceCsv } from "@/lib/csv";
 
 interface OverviewViewProps {
+  classes: ClassSession[];
   students: Student[];
   faceSamples: FaceSample[];
   attendance: AttendanceRecord[];
-  closingTime: string;
+  activeClassId: string;
+  fallbackEntryTime: string;
+  fallbackClosingTime: string;
   onNavigate: (tab: AppTab) => void;
+  onSelectClassForScan: (classId: string) => void;
   onLoadSample: () => Promise<void>;
   onClearSample: () => Promise<void>;
   isBusy: boolean;
 }
 
 export function OverviewView({
+  classes,
   students,
   faceSamples,
   attendance,
-  closingTime,
+  activeClassId,
+  fallbackEntryTime,
+  fallbackClosingTime,
   onNavigate,
+  onSelectClassForScan,
   onLoadSample,
   onClearSample,
   isBusy,
 }: OverviewViewProps) {
   const [mounted, setMounted] = useState(false);
+  const [selectedClassFilter, setSelectedClassFilter] = useState<string>("all");
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
   const todayDMY = formatDateDMY();
+
+  const selectedClass = useMemo(
+    () => classes.find((c) => c.id === selectedClassFilter) ?? null,
+    [classes, selectedClassFilter]
+  );
+
+  const effectiveClassFilter = selectedClass ? selectedClass.id : "all";
+
+  const scopedStudents = useMemo(() => {
+    if (effectiveClassFilter === "all") return students;
+    return students.filter(
+      (s) => Array.isArray(s.classIds) && s.classIds.includes(effectiveClassFilter)
+    );
+  }, [students, effectiveClassFilter]);
+
+  const scopedAttendance = useMemo(() => {
+    if (effectiveClassFilter === "all") return attendance;
+    return attendance.filter((a) => a.classId === effectiveClassFilter);
+  }, [attendance, effectiveClassFilter]);
 
   const stats = useMemo(() => {
     const enrolledIds = new Set(faceSamples.map((s) => s.studentId));
-    let presentToday = 0;
-    let lateToday = 0;
-    const todayRecords: AttendanceRecord[] = [];
+    const enrolledScoped = scopedStudents.filter((s) => enrolledIds.has(s.id)).length;
+    const todayPresentStudents = new Set<string>();
+    const todayLateStudents = new Set<string>();
+    let presentEntries = 0;
+    let lateEntries = 0;
 
-    for (const rec of attendance) {
-      if (rec.attendanceDate === todayDMY) {
-        todayRecords.push(rec);
-        if (rec.status === "Present") presentToday += 1;
-        else if (rec.status === "Late") lateToday += 1;
+    for (const rec of scopedAttendance) {
+      if (rec.attendanceDate !== todayDMY) continue;
+      if (rec.status === "Present") {
+        presentEntries += 1;
+        todayPresentStudents.add(rec.studentName);
+      } else {
+        lateEntries += 1;
+        todayLateStudents.add(rec.studentName);
       }
     }
 
-    const total = students.length;
+    const total = scopedStudents.length;
+    const presentToday =
+      effectiveClassFilter === "all" ? todayPresentStudents.size : presentEntries;
+    const lateToday =
+      effectiveClassFilter === "all"
+        ? Array.from(todayLateStudents).filter((n) => !todayPresentStudents.has(n)).length
+        : lateEntries;
     const absentToday = Math.max(0, total - (presentToday + lateToday));
     const attendanceRate =
       total > 0 ? Math.round(((presentToday + lateToday) / total) * 100) : 0;
@@ -78,39 +126,70 @@ export function OverviewView({
       lateToday,
       absentToday,
       attendanceRate,
-      enrolledCount: enrolledIds.size,
-      todayRecords,
-      hasSample: students.some((s) => s.isSample),
+      enrolledCount: enrolledScoped,
+      hasSample:
+        students.some((s) => s.isSample) || classes.some((c) => c.isSample),
     };
-  }, [students, faceSamples, attendance, todayDMY]);
+  }, [
+    faceSamples,
+    scopedStudents,
+    scopedAttendance,
+    effectiveClassFilter,
+    students,
+    classes,
+    todayDMY,
+  ]);
 
   const weeklyData = useMemo(() => {
     const dates = getLastNDatesDMY(7);
-    const map = new Map<string, { present: number; late: number }>();
+    const map = new Map<string, { present: Set<string>; late: Set<string> }>();
     for (const d of dates) {
-      map.set(d, { present: 0, late: 0 });
+      map.set(d, { present: new Set(), late: new Set() });
     }
-    for (const rec of attendance) {
+    for (const rec of scopedAttendance) {
       const bucket = map.get(rec.attendanceDate);
       if (!bucket) continue;
-      if (rec.status === "Present") bucket.present += 1;
-      else bucket.late += 1;
+      if (rec.status === "Present") {
+        bucket.present.add(rec.studentName);
+        bucket.late.delete(rec.studentName);
+      } else if (!bucket.present.has(rec.studentName)) {
+        bucket.late.add(rec.studentName);
+      }
     }
     return dates.map((d) => {
       const bucket = map.get(d)!;
-      const marked = bucket.present + bucket.late;
-      const absent = Math.max(0, stats.total - marked);
+      const p = bucket.present.size;
+      const l = bucket.late.size;
+      const absent = Math.max(0, stats.total - (p + l));
       return {
         date: dmyToShortLabel(d),
-        rawDate: d,
-        Present: bucket.present,
-        Late: bucket.late,
+        Present: p,
+        Late: l,
         Absent: absent,
       };
     });
-  }, [attendance, stats.total]);
+  }, [scopedAttendance, stats.total]);
 
-  const recentLogs = attendance.slice(0, 6);
+  const classBreakdown = useMemo(() => {
+    return classes.map((cls) => {
+      const enrolled = students.filter((s) => s.classIds?.includes(cls.id)).length;
+      let present = 0;
+      let late = 0;
+      for (const rec of attendance) {
+        if (rec.attendanceDate === todayDMY && rec.classId === cls.id) {
+          if (rec.status === "Present") present += 1;
+          else late += 1;
+        }
+      }
+      const absent = Math.max(0, enrolled - (present + late));
+      const rate = enrolled > 0 ? Math.round(((present + late) / enrolled) * 100) : 0;
+      return { cls, enrolled, present, late, absent, rate };
+    });
+  }, [classes, students, attendance, todayDMY]);
+
+  const recentLogs = scopedAttendance.slice(0, 6);
+  const displayEntry = selectedClass?.entryTime ?? fallbackEntryTime;
+  const displayClosing = selectedClass?.closingTime ?? fallbackClosingTime;
 
   return (
     <div className="space-y-6 animate-view-enter">
@@ -121,16 +200,19 @@ export function OverviewView({
             Attendance overview
           </h2>
           <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-            Daily summary for <span className="font-mono text-[13px]">{todayDMY}</span> with closing cutoff at{" "}
-            <span className="font-mono text-[13px]">{closingTime}</span>
+            Summary for <span className="font-mono text-[13px]">{todayDMY}</span>
+            {" · "}
+            {selectedClass
+              ? `${selectedClass.name} (${displayEntry} → ${displayClosing})`
+              : `Default window ${displayEntry} → ${displayClosing}`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {attendance.length > 0 ? (
+          {scopedAttendance.length > 0 ? (
             <button
               type="button"
-              onClick={() => exportAttendanceCsv(attendance)}
+              onClick={() => exportAttendanceCsv(scopedAttendance)}
               className="h-9 px-3.5 rounded-lg surface-card hover:bg-[var(--bg-raised)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 transition-colors duration-150 ease-ui cursor-pointer"
             >
               <Download className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
@@ -140,7 +222,11 @@ export function OverviewView({
 
           <button
             type="button"
-            onClick={() => onNavigate("recognize")}
+            onClick={() => {
+              if (selectedClass) onSelectClassForScan(selectedClass.id);
+              else if (activeClassId) onSelectClassForScan(activeClassId);
+              else onNavigate("recognize");
+            }}
             className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium inline-flex items-center gap-2 transition-colors duration-150 ease-ui active:scale-[0.98] cursor-pointer"
           >
             <Camera className="w-4 h-4" strokeWidth={1.5} />
@@ -149,55 +235,89 @@ export function OverviewView({
         </div>
       </div>
 
-      {/* Optional sample banner */}
-      {stats.total === 0 ? (
+      {/* Empty-state banner with single primary hierarchy */}
+      {students.length === 0 ? (
         <div className="p-4 rounded-xl surface-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <Database className="w-4 h-4 mt-0.5 text-[var(--accent)] shrink-0" strokeWidth={1.5} />
+            <Database
+              className="w-4 h-4 mt-0.5 text-[var(--accent-ink)] shrink-0"
+              strokeWidth={1.5}
+            />
             <div>
               <div className="text-[14px] font-medium text-[var(--text-primary)]">
                 No students registered yet
               </div>
               <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
-                Add students and enroll their faces via webcam or photo upload, or load a clearly tagged sample cohort to preview charts and exports.
+                Add classes and students to capture face embeddings, or preview the dashboard with sample class-wise records
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
               disabled={isBusy}
               onClick={() => onLoadSample()}
-              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+              className="text-[13px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer disabled:opacity-50"
             >
               Load sample cohort
             </button>
             <button
               type="button"
               onClick={() => onNavigate("students")}
-              className="h-9 px-3.5 rounded-lg bg-[var(--text-primary)] text-[var(--bg-canvas)] text-[13px] font-medium transition-opacity hover:opacity-90 cursor-pointer"
+              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
             >
               Register student
             </button>
           </div>
         </div>
-      ) : stats.hasSample ? (
-        <div className="px-4 py-2.5 rounded-xl surface-card flex flex-wrap items-center justify-between gap-3 text-[13px]">
-          <span className="text-[var(--text-secondary)]">
-            Showing sample cohort records for preview. Sample entries do not contain biometric face embeddings.
-          </span>
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => onClearSample()}
-            className="text-[12px] font-medium text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
-          >
-            Remove sample data
-          </button>
-        </div>
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Class-wise filter chips */}
+          {classes.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedClassFilter("all")}
+                className={`px-3 h-8 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
+                  selectedClassFilter === "all"
+                    ? "bg-[var(--accent)] text-white"
+                    : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)]"
+                }`}
+              >
+                All classes
+              </button>
+              {classes.map((cls) => (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => setSelectedClassFilter(cls.id)}
+                  className={`px-3 h-8 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
+                    selectedClassFilter === cls.id
+                      ? "bg-[var(--accent)] text-white"
+                      : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)]"
+                  }`}
+                >
+                  {cls.name}
+                  {cls.section ? ` (${cls.section})` : ""}
+                </button>
+              ))}
+            </div>
+          ) : <div />}
 
-      {/* KPI Row — clean numbers only, no decorative sparklines */}
+          {stats.hasSample ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onClearSample()}
+              className="text-[12px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer disabled:opacity-50"
+            >
+              Remove sample data
+            </button>
+          ) : null}
+        </div>
+      )}
+
+      {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-5 rounded-xl surface-card flex flex-col justify-between gap-3">
           <div className="text-[13px] text-[var(--text-secondary)]">Total students</div>
@@ -234,7 +354,7 @@ export function OverviewView({
           </div>
           <div className="text-[12px] text-[var(--text-muted)] tabular-nums">
             {stats.total > 0
-              ? `${stats.attendanceRate}% total attendance rate`
+              ? `${stats.attendanceRate}% attendance rate`
               : "No roster loaded"}
           </div>
         </div>
@@ -248,12 +368,12 @@ export function OverviewView({
             {stats.lateToday}
           </div>
           <div className="text-[12px] text-[var(--text-muted)] tabular-nums">
-            Marked after <span className="font-mono">{closingTime}</span>
+            Marked after <span className="font-mono">{displayClosing}</span>
           </div>
         </div>
       </div>
 
-      {/* Main asymmetric row: 7-day chart (8 cols) + Recent activity (4 cols) */}
+      {/* Main asymmetric row: 7-day chart + Recent check-ins */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="lg:col-span-8 p-5 rounded-xl surface-card flex flex-col">
           <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
@@ -262,7 +382,9 @@ export function OverviewView({
                 7-day attendance breakdown
               </h3>
               <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-                Present, late, and unmarked counts per day
+                {selectedClass
+                  ? `${selectedClass.name} daily counts`
+                  : "Unique student check-ins across classes per day"}
               </p>
             </div>
             <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
@@ -281,14 +403,14 @@ export function OverviewView({
             </div>
           </div>
 
-          <div className="h-[300px] w-full">
+          <div className="h-[296px] w-full">
             {stats.total === 0 ? (
               <div className="h-full rounded-lg border border-dashed border-[var(--border-hairline)] flex flex-col items-center justify-center text-center px-6">
                 <div className="text-[14px] font-medium text-[var(--text-primary)]">
                   No attendance history yet
                 </div>
                 <p className="mt-1 text-[13px] text-[var(--text-muted)] max-w-sm">
-                  Daily bars populate automatically as faces are recognized or after loading the sample cohort.
+                  Bars fill automatically after check-ins or when you load the sample cohort
                 </p>
               </div>
             ) : !mounted ? (
@@ -309,7 +431,7 @@ export function OverviewView({
                     dataKey="date"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#7C8AA0", fontSize: 12, fontFamily: "var(--font-mono)" }}
+                    tick={{ fill: "#8594AB", fontSize: 12, fontFamily: "var(--font-mono)" }}
                     dy={8}
                   />
                   <YAxis
@@ -317,7 +439,7 @@ export function OverviewView({
                     domain={[0, Math.max(1, stats.total)]}
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#7C8AA0", fontSize: 12, fontFamily: "var(--font-mono)" }}
+                    tick={{ fill: "#8594AB", fontSize: 12, fontFamily: "var(--font-mono)" }}
                   />
                   <Tooltip
                     cursor={{ fill: "rgba(148, 163, 184, 0.06)" }}
@@ -327,7 +449,7 @@ export function OverviewView({
                       borderRadius: "10px",
                       fontSize: "12px",
                       color: "var(--text-primary)",
-                      boxShadow: "0 8px 24px rgba(0, 0, 0, 0.18)",
+                      boxShadow: "0 8px 20px rgba(0, 0, 0, 0.14)",
                     }}
                     labelStyle={{
                       color: "var(--text-secondary)",
@@ -340,14 +462,12 @@ export function OverviewView({
                     stackId="a"
                     fill="#10B981"
                     isAnimationActive={false}
-                    radius={[0, 0, 0, 0]}
                   />
                   <Bar
                     dataKey="Late"
                     stackId="a"
                     fill="#F59E0B"
                     isAnimationActive={false}
-                    radius={[0, 0, 0, 0]}
                   />
                   <Bar
                     dataKey="Absent"
@@ -370,7 +490,7 @@ export function OverviewView({
             <button
               type="button"
               onClick={() => onNavigate("attendance")}
-              className="text-[12px] font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              className="text-[12px] font-medium text-[var(--accent-ink)] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               <span>View all</span>
               <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -378,9 +498,21 @@ export function OverviewView({
           </div>
 
           {recentLogs.length === 0 ? (
-            <div className="flex-1 min-h-[240px] rounded-lg border border-dashed border-[var(--border-hairline)] flex flex-col items-center justify-center text-center px-6">
-              <p className="text-[13px] text-[var(--text-muted)]">
-                Recognized attendance entries appear here in real time.
+            <div className="flex-1 flex flex-col justify-center divide-y divide-[var(--border-hairline)]">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="py-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-[var(--bg-raised)]" />
+                    <div className="space-y-1.5">
+                      <div className="h-2.5 w-24 rounded bg-[var(--bg-raised)]" />
+                      <div className="h-2 w-16 rounded bg-[var(--bg-raised)]/70" />
+                    </div>
+                  </div>
+                  <div className="h-4 w-12 rounded bg-[var(--bg-raised)]/60" />
+                </div>
+              ))}
+              <p className="pt-3 text-[12px] text-[var(--text-muted)] text-center">
+                Entries appear here with exact entry time
               </p>
             </div>
           ) : (
@@ -393,20 +525,28 @@ export function OverviewView({
                     className="py-3 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-[var(--bg-raised)] border border-[var(--border-hairline)] flex items-center justify-center text-[11px] font-medium text-[var(--text-secondary)] shrink-0">
+                      <div className="w-8 h-8 rounded-lg surface-raised flex items-center justify-center text-[12px] font-medium text-[var(--text-secondary)] shrink-0">
                         {getInitials(rec.studentName)}
                       </div>
                       <div className="min-w-0">
                         <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
                           {rec.studentName}
                         </div>
-                        <div className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                          {rec.attendanceDate} · {rec.attendanceTime}
+                        <div className="text-[12px] text-[var(--text-muted)] truncate">
+                          <span className="font-mono tabular-nums">{rec.attendanceTime}</span>
+                          {" · "}
+                          <span>{rec.className}</span>
+                          {typeof rec.deltaMinutes === "number" ? (
+                            <span className="font-mono tabular-nums">
+                              {" · "}
+                              {formatEntryDelta(rec.deltaMinutes)}
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>
                     <span
-                      className="px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0"
+                      className="px-2 py-0.5 rounded-md text-[12px] font-medium shrink-0"
                       style={{
                         color: isPresent ? "var(--status-present)" : "var(--status-late)",
                         backgroundColor: isPresent
@@ -424,22 +564,104 @@ export function OverviewView({
         </section>
       </div>
 
-      {/* Workflow actions matching original Python pipeline */}
+      {/* Class-wise breakdown table */}
+      {classes.length > 0 ? (
+        <section className="rounded-xl surface-card overflow-hidden">
+          <div className="px-5 py-4 hairline-b flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
+                Class-wise attendance today
+              </h3>
+              <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                Entry schedules and live turnout across active periods
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate("classes")}
+              className="text-[12px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer"
+            >
+              Manage classes
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="hairline-b text-[12px] text-[var(--text-muted)] bg-[var(--bg-sidebar)]/50">
+                  <th className="py-3 px-5 font-medium">Class</th>
+                  <th className="py-3 px-4 font-medium">Entry → Cutoff</th>
+                  <th className="py-3 px-4 font-medium">Present</th>
+                  <th className="py-3 px-4 font-medium">Late</th>
+                  <th className="py-3 px-4 font-medium">Absent</th>
+                  <th className="py-3 px-4 font-medium">Turnout</th>
+                  <th className="py-3 px-5 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)] text-[13px] tabular-nums">
+                {classBreakdown.map(({ cls, enrolled, present, late, absent, rate }) => (
+                  <tr key={cls.id} className="hover:bg-[var(--bg-raised)]/40 transition-colors">
+                    <td className="py-3 px-5">
+                      <div className="font-medium text-[var(--text-primary)]">
+                        {cls.name}
+                      </div>
+                      <div className="text-[12px] text-[var(--text-muted)] font-mono">
+                        {[cls.code, cls.section ? `Sec ${cls.section}` : "", cls.room]
+                          .filter(Boolean)
+                          .join(" · ") || "General"}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[12px] text-[var(--text-secondary)]">
+                      {cls.entryTime} → {cls.closingTime}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[12px]" style={{ color: "var(--status-present)" }}>
+                      {present}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[12px]" style={{ color: "var(--status-late)" }}>
+                      {late}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[12px] text-[var(--text-muted)]">
+                      {absent}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-[12px] text-[var(--text-primary)]">
+                      {rate}% ({present + late}/{enrolled})
+                    </td>
+                    <td className="py-3 px-5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => onSelectClassForScan(cls.id)}
+                        className="h-8 px-3 rounded-lg surface-raised hover:bg-[var(--accent)] hover:text-white text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Camera className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>Scan</span>
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {/* Workflow actions */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <button
           type="button"
-          onClick={() => onNavigate("students")}
+          onClick={() => onNavigate("classes")}
           className="p-5 rounded-xl surface-card hover:bg-[var(--bg-raised)] text-left transition-colors duration-150 ease-ui cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="font-mono text-[12px] text-[var(--text-muted)]">01</span>
-            <UserPlus className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" strokeWidth={1.5} />
+            <UserPlus
+              className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)] transition-colors"
+              strokeWidth={1.5}
+            />
           </div>
           <div className="mt-3 text-[15px] font-medium text-[var(--text-primary)]">
-            Register students & capture faces
+            Set classes & entry times
           </div>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)] leading-relaxed">
-            Save student details and capture multi-angle 224×224 face samples to build local 128-D embeddings.
+            Configure each lecture&apos;s entry time, late cutoff, and enrolled student list
           </p>
         </button>
 
@@ -450,13 +672,16 @@ export function OverviewView({
         >
           <div className="flex items-center justify-between">
             <span className="font-mono text-[12px] text-[var(--text-muted)]">02</span>
-            <Camera className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" strokeWidth={1.5} />
+            <Camera
+              className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)] transition-colors"
+              strokeWidth={1.5}
+            />
           </div>
           <div className="mt-3 text-[15px] font-medium text-[var(--text-primary)]">
-            Run live face recognition
+            Run projector recognition
           </div>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)] leading-relaxed">
-            Verify faces from webcam or uploaded photo. Matched faces log once per day as Present or Late.
+            Switch to fullscreen classroom mode with PIN lock, audio confirmation, and fast live detection
           </p>
         </button>
 
@@ -467,13 +692,16 @@ export function OverviewView({
         >
           <div className="flex items-center justify-between">
             <span className="font-mono text-[12px] text-[var(--text-muted)]">03</span>
-            <Download className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent)] transition-colors" strokeWidth={1.5} />
+            <Download
+              className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)] transition-colors"
+              strokeWidth={1.5}
+            />
           </div>
           <div className="mt-3 text-[15px] font-medium text-[var(--text-primary)]">
-            Review logs & export CSV
+            Export class-wise CSV
           </div>
           <p className="mt-1 text-[13px] text-[var(--text-secondary)] leading-relaxed">
-            Filter records by date or status and export Student Name, Date, Time, Status CSV spreadsheets.
+            Download Student Name, Class, Date, Entry Time, Class Window, Delta, and Status
           </p>
         </button>
       </section>

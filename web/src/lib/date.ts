@@ -43,14 +43,91 @@ export function dmyToShortLabel(dmy: string): string {
   return date.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
 }
 
+export function isValidHHMM(value: unknown): value is string {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+export function timeToMinutes(hhmmOrHms: string): number {
+  const parts = hhmmOrHms.split(":");
+  const h = Number(parts[0] ?? 0);
+  const m = Number(parts[1] ?? 0);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+  return h * 60 + m;
+}
+
+export function computeEntryDeltaMinutes(
+  actualTime: string,
+  scheduledEntryTime: string
+): number {
+  const safeEntry = isValidHHMM(scheduledEntryTime) ? scheduledEntryTime : "09:00";
+  return timeToMinutes(actualTime) - timeToMinutes(safeEntry);
+}
+
+export function formatEntryDelta(deltaMinutes?: number): string {
+  if (typeof deltaMinutes !== "number" || !Number.isFinite(deltaMinutes)) {
+    return "—";
+  }
+  if (deltaMinutes === 0) return "On time";
+  if (deltaMinutes < 0) return `${Math.abs(deltaMinutes)}m early`;
+  return `+${deltaMinutes}m after entry`;
+}
+
 export function evaluateAttendanceStatus(
   closingTime: string,
-  now: Date = new Date()
+  timeHM?: string
 ): AttendanceStatus {
-  const currentHM = formatTimeHM(now);
-  const safeClosing = /^\d{2}:\d{2}$/.test(closingTime) ? closingTime : "09:30";
-  // Matches Python attendance.py: if current_time_str <= closing_time -> "Present" else "Late"
+  const currentHM = timeHM && isValidHHMM(timeHM) ? timeHM : formatTimeHM();
+  const safeClosing = isValidHHMM(closingTime) ? closingTime : "09:30";
   return currentHM <= safeClosing ? "Present" : "Late";
+}
+
+export interface ClassWindowInfo {
+  status: AttendanceStatus;
+  phase: "early" | "open" | "late";
+  deltaFromEntry: number;
+  minutesToCutoff: number;
+  label: string;
+}
+
+export function evaluateClassWindow(
+  entryTime: string,
+  closingTime: string,
+  now: Date = new Date()
+): ClassWindowInfo {
+  const safeEntry = isValidHHMM(entryTime) ? entryTime : "09:00";
+  const safeClosing = isValidHHMM(closingTime) ? closingTime : "09:15";
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const entryMin = timeToMinutes(safeEntry);
+  const cutoffMin = timeToMinutes(safeClosing);
+
+  const deltaFromEntry = nowMin - entryMin;
+  const minutesToCutoff = cutoffMin - nowMin;
+
+  if (nowMin < entryMin) {
+    return {
+      status: "Present",
+      phase: "early",
+      deltaFromEntry,
+      minutesToCutoff,
+      label: `Entry in ${entryMin - nowMin}m`,
+    };
+  }
+  if (nowMin <= cutoffMin) {
+    return {
+      status: "Present",
+      phase: "open",
+      deltaFromEntry,
+      minutesToCutoff,
+      label: minutesToCutoff === 0 ? "Final minute" : `${minutesToCutoff}m left`,
+    };
+  }
+  return {
+    status: "Late",
+    phase: "late",
+    deltaFromEntry,
+    minutesToCutoff,
+    label: `+${nowMin - cutoffMin}m past cutoff`,
+  };
 }
 
 export function getLastNDatesDMY(days: number): string[] {

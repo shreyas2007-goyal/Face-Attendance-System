@@ -5,6 +5,7 @@ import type {
   FaceSample,
   MatchResult,
   Student,
+  TinyInputSize,
 } from "@/types/attendance";
 
 type FaceApiModule = typeof import("@vladmandic/face-api");
@@ -66,7 +67,8 @@ export function areModelsReady(detector: DetectorBackend): boolean {
 
 export async function detectFacesWithDescriptors(
   input: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
-  detector: DetectorBackend = "tiny"
+  detector: DetectorBackend = "tiny",
+  tinyInputSize: TinyInputSize = 320
 ): Promise<DetectedFaceBox[]> {
   if (!faceApiRef || !areModelsReady(detector)) {
     await loadFaceModels(detector);
@@ -76,7 +78,10 @@ export async function detectFacesWithDescriptors(
   const options =
     detector === "ssd"
       ? new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 })
-      : new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.48 });
+      : new faceapi.TinyFaceDetectorOptions({
+          inputSize: tinyInputSize,
+          scoreThreshold: 0.45,
+        });
 
   const results = await faceapi
     .detectAllFaces(input, options)
@@ -121,20 +126,24 @@ export function computeCentroid(descriptors: number[][]): Float32Array {
 
 export function buildEnrolledProfiles(
   students: Student[],
-  samples: FaceSample[]
+  samples: FaceSample[],
+  activeClassId?: string,
+  matchOnlyActiveClass?: boolean
 ): EnrolledProfile[] {
+  const allowedStudents =
+    matchOnlyActiveClass && activeClassId
+      ? students.filter((s) => Array.isArray(s.classIds) && s.classIds.includes(activeClassId))
+      : students;
+
   const grouped = new Map<string, FaceSample[]>();
   for (const sample of samples) {
     const list = grouped.get(sample.studentId);
-    if (list) {
-      list.push(sample);
-    } else {
-      grouped.set(sample.studentId, [sample]);
-    }
+    if (list) list.push(sample);
+    else grouped.set(sample.studentId, [sample]);
   }
 
   const profiles: EnrolledProfile[] = [];
-  for (const student of students) {
+  for (const student of allowedStudents) {
     const studentSamples = grouped.get(student.id);
     if (!studentSamples || studentSamples.length === 0) continue;
     const centroid = computeCentroid(studentSamples.map((s) => s.descriptor));
@@ -172,7 +181,6 @@ export function matchDescriptor(
       const dist = euclideanDistance(descriptor, sample.descriptor);
       if (dist < minSampleDist) minSampleDist = dist;
     }
-    // Weighted blend stabilizes against single noisy frames while preserving multi-angle matches
     const combined =
       profile.samples.length >= 3
         ? centroidDist * 0.55 + minSampleDist * 0.45
@@ -205,10 +213,6 @@ export function matchDescriptor(
   };
 }
 
-/**
- * Mirrors Python add_face.py crop & resize behavior:
- * crops the detected face bounding box and resizes to 224x224 JPEG.
- */
 export function cropFaceTo224DataUrl(
   source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
   box: { x: number; y: number; width: number; height: number }
@@ -239,7 +243,12 @@ export function drawDetectionOverlay(
   sourceWidth: number,
   sourceHeight: number,
   detections: Array<{ box: DetectedFaceBox; match: MatchResult }>,
-  options: { mirror?: boolean; showLandmarks?: boolean } = {}
+  options: {
+    mirror?: boolean;
+    showLandmarks?: boolean;
+    hideUnknownLabel?: boolean;
+    projectorMode?: boolean;
+  } = {}
 ) {
   canvas.width = sourceWidth;
   canvas.height = sourceHeight;
@@ -251,64 +260,70 @@ export function drawDetectionOverlay(
   const mirror = Boolean(options.mirror);
 
   for (const { box, match } of detections) {
+    if (!match.matched && options.hideUnknownLabel && options.projectorMode) {
+      continue;
+    }
     const color = match.matched ? "#10B981" : "#EF4444";
     const x = mirror ? sourceWidth - box.x - box.width : box.x;
     const y = box.y;
     const w = box.width;
     const h = box.height;
 
-    // Subtle bounding box outline
-    ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(2, Math.round(sourceWidth / 360));
+    ctx.strokeStyle = match.matched
+      ? "rgba(16, 185, 129, 0.55)"
+      : "rgba(239, 68, 68, 0.55)";
+    ctx.lineWidth = Math.max(1.5, Math.round(sourceWidth / 440));
     ctx.strokeRect(x, y, w, h);
 
-    // Crisp precision corner brackets
-    const corner = Math.max(14, Math.min(28, w * 0.16));
-    ctx.lineWidth = Math.max(3, Math.round(sourceWidth / 240));
+    // Signature optical corner brackets
+    const corner = Math.max(16, Math.min(34, w * 0.18));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(3, Math.round(sourceWidth / (options.projectorMode ? 200 : 240)));
     ctx.beginPath();
-    // Top-left
     ctx.moveTo(x, y + corner);
     ctx.lineTo(x, y);
     ctx.lineTo(x + corner, y);
-    // Top-right
     ctx.moveTo(x + w - corner, y);
     ctx.lineTo(x + w, y);
     ctx.lineTo(x + w, y + corner);
-    // Bottom-right
     ctx.moveTo(x + w, y + h - corner);
     ctx.lineTo(x + w, y + h);
     ctx.lineTo(x + w - corner, y + h);
-    // Bottom-left
     ctx.moveTo(x + corner, y + h);
     ctx.lineTo(x, y + h);
     ctx.lineTo(x, y + h - corner);
     ctx.stroke();
 
-    // Optional 68 facial landmarks
     if (options.showLandmarks && box.landmarks.length > 0) {
-      ctx.fillStyle = match.matched ? "rgba(16, 185, 129, 0.85)" : "rgba(239, 68, 68, 0.8)";
+      ctx.fillStyle = match.matched
+        ? "rgba(16, 185, 129, 0.9)"
+        : "rgba(239, 68, 68, 0.85)";
       for (const pt of box.landmarks) {
         const lx = mirror ? sourceWidth - pt.x : pt.x;
         ctx.beginPath();
-        ctx.arc(lx, pt.y, Math.max(1.5, sourceWidth / 420), 0, Math.PI * 2);
+        ctx.arc(lx, pt.y, Math.max(1.8, sourceWidth / 400), 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Label pill above bounding box
-    const fontSize = Math.max(13, Math.round(sourceWidth / 52));
+    const fontSize = Math.max(
+      14,
+      Math.round(sourceWidth / (options.projectorMode ? 36 : 48))
+    );
     ctx.font = `500 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
     const tagText = match.matched
       ? `${match.label}  ${match.confidence}%`
       : "Unknown Face";
     const textWidth = ctx.measureText(tagText).width;
-    const padX = 10;
-    const tagH = fontSize + 12;
+    const padX = options.projectorMode ? 14 : 10;
+    const tagH = fontSize + (options.projectorMode ? 16 : 12);
     const tagW = textWidth + padX * 2;
     const tagX = Math.max(4, Math.min(sourceWidth - tagW - 4, x));
     const tagY = y > tagH + 6 ? y - tagH - 4 : y + 4;
 
-    ctx.fillStyle = match.matched ? "rgba(6, 78, 59, 0.92)" : "rgba(127, 29, 29, 0.92)";
+    ctx.fillStyle = match.matched
+      ? "rgba(4, 120, 87, 0.94)"
+      : "rgba(153, 27, 27, 0.94)";
     ctx.beginPath();
     ctx.roundRect(tagX, tagY, tagW, tagH, 6);
     ctx.fill();

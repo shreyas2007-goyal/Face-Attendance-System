@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import {
+  BookOpen,
   Camera,
   ClipboardList,
   Clock,
@@ -13,19 +14,22 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { AppTab } from "@/types/attendance";
-import { evaluateAttendanceStatus } from "@/lib/date";
+import type { AppTab, ClassSession } from "@/types/attendance";
+import { evaluateClassWindow } from "@/lib/date";
 
 interface AppShellProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   clockDate: string;
   clockTime: string;
-  closingTime: string;
+  activeClass: ClassSession | null;
+  fallbackEntryTime: string;
+  fallbackClosingTime: string;
   theme: "dark" | "light";
   onToggleTheme: () => void;
   enrolledCount: number;
   studentCount: number;
+  classCount: number;
   children: ReactNode;
 }
 
@@ -36,10 +40,20 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "recognize", label: "Live recognition", icon: Camera },
+  { id: "classes", label: "Classes", icon: BookOpen },
   { id: "students", label: "Students", icon: Users },
   { id: "attendance", label: "Attendance", icon: ClipboardList },
   { id: "settings", label: "Engine & settings", icon: Settings2 },
 ];
+
+const TAB_TITLES: Record<AppTab, string> = {
+  overview: "Overview",
+  recognize: "Live recognition",
+  classes: "Classes",
+  students: "Students",
+  attendance: "Attendance",
+  settings: "Engine & settings",
+};
 
 function BrandMark() {
   return (
@@ -51,14 +65,7 @@ function BrandMark() {
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect
-        x="1"
-        y="1"
-        width="26"
-        height="26"
-        rx="7"
-        fill="var(--accent)"
-      />
+      <rect x="1" y="1" width="26" height="26" rx="7" fill="#2563EB" />
       <path
         d="M8.5 11.5V9.5C8.5 8.95 8.95 8.5 9.5 8.5H11.5M16.5 8.5H18.5C19.05 8.5 19.5 8.95 19.5 9.5V11.5M19.5 16.5V18.5C19.5 19.05 19.05 19.5 18.5 19.5H16.5M11.5 19.5H9.5C8.95 19.5 8.5 19.05 8.5 18.5V16.5"
         stroke="white"
@@ -81,17 +88,22 @@ export function AppShell({
   onTabChange,
   clockDate,
   clockTime,
-  closingTime,
+  activeClass,
+  fallbackEntryTime,
+  fallbackClosingTime,
   theme,
   onToggleTheme,
   enrolledCount,
   studentCount,
+  classCount,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const currentWindowStatus = evaluateAttendanceStatus(closingTime);
-  const isPresentWindow = currentWindowStatus === "Present";
+  const entryTime = activeClass?.entryTime ?? fallbackEntryTime;
+  const closingTime = activeClass?.closingTime ?? fallbackClosingTime;
+  const windowInfo = evaluateClassWindow(entryTime, closingTime);
+  const isPresentWindow = windowInfo.status === "Present";
 
   const handleNavClick = (tab: AppTab) => {
     onTabChange(tab);
@@ -100,7 +112,6 @@ export function AppShell({
 
   return (
     <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Mobile backdrop */}
       {mobileOpen ? (
         <div
           className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden"
@@ -109,9 +120,8 @@ export function AppShell({
         />
       ) : null}
 
-      {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-[248px] shrink-0 flex flex-col bg-[var(--bg-sidebar)] hairline-r transition-transform duration-200 ease-ui lg:translate-x-0 ${
+        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-[252px] shrink-0 flex flex-col bg-[var(--bg-sidebar)] hairline-r transition-transform duration-200 ease-ui lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -126,7 +136,7 @@ export function AppShell({
               <div className="text-[14px] font-semibold leading-tight text-[var(--text-primary)] truncate">
                 Face Attendance
               </div>
-              <div className="text-[11px] leading-tight text-[var(--text-muted)] truncate">
+              <div className="text-[12px] leading-tight text-[var(--text-muted)] truncate">
                 System Recognizer
               </div>
             </div>
@@ -142,13 +152,19 @@ export function AppShell({
         </div>
 
         <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Primary">
-          <div className="px-2.5 pb-2 text-[11px] font-medium text-[var(--text-muted)]">
+          <div className="px-2.5 pb-2 text-[12px] font-medium text-[var(--text-muted)]">
             Workspace
           </div>
           <ul className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const count =
+                item.id === "students"
+                  ? studentCount
+                  : item.id === "classes"
+                    ? classCount
+                    : 0;
               return (
                 <li key={item.id}>
                   <button
@@ -163,14 +179,14 @@ export function AppShell({
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isActive ? "text-[var(--accent)]" : "text-[var(--text-muted)]"
+                        isActive ? "text-[var(--accent-ink)]" : "text-[var(--text-muted)]"
                       }`}
                       strokeWidth={1.5}
                     />
                     <span className="truncate">{item.label}</span>
-                    {item.id === "students" && studentCount > 0 ? (
-                      <span className="ml-auto font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                        {studentCount}
+                    {count > 0 ? (
+                      <span className="ml-auto font-mono text-[12px] text-[var(--text-muted)] tabular-nums">
+                        {count}
                       </span>
                     ) : null}
                   </button>
@@ -179,18 +195,21 @@ export function AppShell({
             })}
           </ul>
 
-          {/* Closing time rule card (signature detail) */}
-          <div className="mt-6 p-3 rounded-xl surface-card">
-            <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-primary)]">
-              <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-              <span>Cutoff window</span>
-            </div>
-            <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="font-mono text-[18px] font-medium tabular-nums text-[var(--text-primary)]">
-                {closingTime}
+          {/* Active class entry & cutoff window (signature detail) */}
+          <button
+            type="button"
+            onClick={() => handleNavClick(activeClass ? "recognize" : "classes")}
+            className="mt-6 w-full p-3.5 rounded-xl surface-card hover:bg-[var(--bg-raised)] text-left transition-colors duration-150 ease-ui cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                <Clock className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={1.5} />
+                <span className="truncate">
+                  {activeClass ? activeClass.name : "Entry window"}
+                </span>
               </span>
               <span
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                className="inline-flex items-center gap-1.5 shrink-0"
                 style={{
                   color: isPresentWindow ? "var(--status-present)" : "var(--status-late)",
                 }}
@@ -203,23 +222,26 @@ export function AppShell({
                       : "var(--status-late)",
                   }}
                 />
-                {isPresentWindow ? "On time" : "Late"}
+                {isPresentWindow ? "Present" : "Late"}
               </span>
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-muted)]">
-              Check-ins up to <span className="font-mono">{closingTime}</span> mark Present; after mark Late.
+            <div className="mt-2 font-mono text-[15px] font-medium tabular-nums text-[var(--text-primary)]">
+              {entryTime} → {closingTime}
+            </div>
+            <p className="mt-1 text-[12px] text-[var(--text-muted)] tabular-nums">
+              {windowInfo.label}
             </p>
-          </div>
+          </button>
         </nav>
 
-        <div className="p-3 hairline-t space-y-2">
-          <div className="px-2.5 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-between text-[11px]">
+        <div className="p-3 hairline-t space-y-2.5">
+          <div className="px-3 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-between text-[12px]">
             <span className="text-[var(--text-muted)]">Faces enrolled</span>
             <span className="font-mono font-medium tabular-nums text-[var(--text-primary)]">
               {enrolledCount}/{studentCount}
             </span>
           </div>
-          <div className="px-2.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+          <div className="px-2.5 flex items-center justify-between text-[12px] text-[var(--text-muted)]">
             <span>By Shreyas Goyal</span>
             <a
               href="https://github.com/shreyas2007-goyal/Face-Attendance-System"
@@ -233,9 +255,8 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-[var(--bg-canvas)]/95 backdrop-blur-sm hairline-b">
+        <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 bg-[var(--bg-canvas)] hairline-b">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -246,14 +267,24 @@ export function AppShell({
               <Menu className="w-4 h-4" strokeWidth={1.5} />
             </button>
             <h1 className="text-[15px] font-medium text-[var(--text-primary)] truncate">
-              Face Attendance System Recognizer
+              {TAB_TITLES[activeTab]}
             </h1>
+            {activeClass ? (
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg surface-card text-[12px] text-[var(--text-secondary)] font-mono tabular-nums truncate max-w-[260px]">
+                <span className="font-sans text-[var(--text-primary)] font-medium truncate">
+                  {activeClass.name}
+                </span>
+                <span className="text-[var(--text-muted)]">
+                  {activeClass.entryTime}–{activeClass.closingTime}
+                </span>
+              </span>
+            ) : null}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <div className="hidden sm:flex items-center gap-2 px-3 h-8 rounded-lg surface-card font-mono text-[12px] text-[var(--text-secondary)] tabular-nums">
               <span>{clockDate || "--/--/----"}</span>
-              <span className="text-[var(--border-hairline)]">|</span>
+              <span className="text-[var(--text-muted)]">|</span>
               <span className="text-[var(--text-primary)] font-medium">
                 {clockTime || "--:--:--"}
               </span>

@@ -10,15 +10,23 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import type { DetectorBackend, FaceSample, Student } from "@/types/attendance";
+import type {
+  ClassSession,
+  DetectorBackend,
+  FaceSample,
+  Student,
+  TinyInputSize,
+} from "@/types/attendance";
 import { exportStudentsCsv } from "@/lib/csv";
 import { getInitials } from "@/lib/date";
 import { FaceCaptureModal } from "@/components/FaceCaptureModal";
 
 interface StudentsViewProps {
+  classes: ClassSession[];
   students: Student[];
   faceSamples: FaceSample[];
   detector: DetectorBackend;
+  tinyInputSize: TinyInputSize;
   captureTarget: 10 | 25 | 50;
   onAddStudent: (input: Omit<Student, "id" | "createdAt">) => Promise<Student>;
   onUpdateStudent: (student: Student) => Promise<void>;
@@ -40,12 +48,15 @@ const EMPTY_FORM = {
   branch: "",
   section: "",
   batch: "",
+  classIds: [] as string[],
 };
 
 export function StudentsView({
+  classes,
   students,
   faceSamples,
   detector,
+  tinyInputSize,
   captureTarget,
   onAddStudent,
   onUpdateStudent,
@@ -60,8 +71,14 @@ export function StudentsView({
   const [formError, setFormError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "enrolled" | "pending">("all");
+  const [classFilter, setClassFilter] = useState<string>("all");
   const [captureStudent, setCaptureStudent] = useState<Student | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  const classMap = useMemo(
+    () => new Map(classes.map((c) => [c.id, c])),
+    [classes]
+  );
 
   const samplesByStudent = useMemo(() => {
     const map = new Map<string, FaceSample[]>();
@@ -87,6 +104,12 @@ export function StudentsView({
       const count = sampleCountMap.get(s.id) ?? 0;
       if (filterMode === "enrolled" && count === 0) return false;
       if (filterMode === "pending" && count > 0) return false;
+      if (
+        classFilter !== "all" &&
+        !(Array.isArray(s.classIds) && s.classIds.includes(classFilter))
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -96,35 +119,41 @@ export function StudentsView({
         s.branch.toLowerCase().includes(q)
       );
     });
-  }, [students, sampleCountMap, searchQuery, filterMode]);
+  }, [students, sampleCountMap, searchQuery, filterMode, classFilter]);
+
+  const toggleClassInForm = (classId: string) => {
+    setForm((prev) => ({
+      ...prev,
+      classIds: prev.classIds.includes(classId)
+        ? prev.classIds.filter((id) => id !== classId)
+        : [...prev.classIds, classId],
+    }));
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
     if (!form.name.trim() || !form.registration.trim() || !form.roll.trim()) {
-      setFormError("Name, registration number, and roll number are required.");
+      setFormError("Name, registration number, and roll number are required");
       return;
     }
 
     setSubmitting(true);
     try {
       if (editingStudent) {
-        await onUpdateStudent({
-          ...editingStudent,
-          ...form,
-        });
-        onToast(`Updated ${form.name.trim()}.`, "success");
+        await onUpdateStudent({ ...editingStudent, ...form });
+        onToast(`Updated ${form.name.trim()}`, "success");
         setEditingStudent(null);
         setForm(EMPTY_FORM);
       } else {
         const created = await onAddStudent(form);
-        onToast(`Registered ${created.name}.`, "success");
+        onToast(`Registered ${created.name}`, "success");
         setForm(EMPTY_FORM);
       }
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : "Failed to save student record."
+        err instanceof Error ? err.message : "Failed to save student record"
       );
     } finally {
       setSubmitting(false);
@@ -142,19 +171,14 @@ export function StudentsView({
       branch: student.branch,
       section: student.section,
       batch: student.batch,
+      classIds: Array.isArray(student.classIds) ? student.classIds : [],
     });
-  };
-
-  const handleCancelEdit = () => {
-    setEditingStudent(null);
-    setFormError(null);
-    setForm(EMPTY_FORM);
   };
 
   const handleSaveAndEnroll = async () => {
     setFormError(null);
     if (!form.name.trim() || !form.registration.trim() || !form.roll.trim()) {
-      setFormError("Fill name, registration number, and roll number first.");
+      setFormError("Fill name, registration number, and roll number first");
       return;
     }
     setSubmitting(true);
@@ -172,7 +196,7 @@ export function StudentsView({
       setCaptureStudent(targetStudent);
     } catch (err) {
       setFormError(
-        err instanceof Error ? err.message : "Unable to save student before enrollment."
+        err instanceof Error ? err.message : "Unable to save student before enrollment"
       );
     } finally {
       setSubmitting(false);
@@ -181,21 +205,20 @@ export function StudentsView({
 
   return (
     <div className="space-y-6 animate-view-enter">
-      {/* Page header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h2 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
             Students & face enrollment
           </h2>
           <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-            Register student records matching the Python database schema and capture face datasets.
+            Register students, assign classes, and capture multi-angle face datasets
           </p>
         </div>
 
         {students.length > 0 ? (
           <button
             type="button"
-            onClick={() => exportStudentsCsv(students, sampleCountMap)}
+            onClick={() => exportStudentsCsv(students, classes, sampleCountMap)}
             className="h-9 px-3.5 rounded-lg surface-card hover:bg-[var(--bg-raised)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 cursor-pointer self-start sm:self-auto"
           >
             <Download className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
@@ -205,7 +228,6 @@ export function StudentsView({
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Registration Form (matches register_student.py 7 fields) */}
         <section className="xl:col-span-4 p-5 rounded-xl surface-card">
           <div className="flex items-center justify-between gap-2 mb-4">
             <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
@@ -214,7 +236,11 @@ export function StudentsView({
             {editingStudent ? (
               <button
                 type="button"
-                onClick={handleCancelEdit}
+                onClick={() => {
+                  setEditingStudent(null);
+                  setFormError(null);
+                  setForm(EMPTY_FORM);
+                }}
                 className="text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -238,7 +264,7 @@ export function StudentsView({
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Shreyas Goyal"
-                className="w-full h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] outline-none"
+                className="w-full h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
             </div>
 
@@ -353,6 +379,34 @@ export function StudentsView({
               </div>
             </div>
 
+            {classes.length > 0 ? (
+              <div>
+                <div className="text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
+                  Assign classes
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {classes.map((cls) => {
+                    const checked = form.classIds.includes(cls.id);
+                    return (
+                      <button
+                        key={cls.id}
+                        type="button"
+                        onClick={() => toggleClassInForm(cls.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors cursor-pointer border ${
+                          checked
+                            ? "bg-[var(--accent-subtle)] border-[var(--accent)] text-[var(--accent-ink)]"
+                            : "surface-raised border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        {cls.name}
+                        {cls.section ? ` (${cls.section})` : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+
             {formError ? (
               <p className="text-[12px] text-[var(--status-absent)] bg-[var(--status-absent-bg)] px-3 py-2 rounded-lg">
                 {formError}
@@ -371,7 +425,7 @@ export function StudentsView({
               <button
                 type="button"
                 disabled={submitting}
-                onClick={handleSaveAndEnroll}
+                onClick={() => void handleSaveAndEnroll()}
                 className="w-full h-9 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Camera className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
@@ -381,29 +435,47 @@ export function StudentsView({
           </form>
         </section>
 
-        {/* Roster Table */}
         <section className="xl:col-span-8 rounded-xl surface-card overflow-hidden">
           <div className="p-4 hairline-b flex flex-wrap items-center justify-between gap-3">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search
-                className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                strokeWidth={1.5}
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search students"
-                className="w-full h-9 pl-9 pr-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
-              />
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+              <div className="relative flex-1 min-w-[160px] max-w-xs">
+                <Search
+                  className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.5}
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search students"
+                  className="w-full h-9 pl-9 pr-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                />
+              </div>
+
+              {classes.length > 0 ? (
+                <select
+                  aria-label="Filter roster by class"
+                  value={classFilter}
+                  onChange={(e) => setClassFilter(e.target.value)}
+                  className="h-9 px-2.5 rounded-lg surface-raised text-[12px] text-[var(--text-primary)] outline-none"
+                >
+                  <option value="all">All classes</option>
+                  {classes.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.name}
+                      {cls.section ? ` (${cls.section})` : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-1.5">
               {(
                 [
                   { id: "all", label: "All" },
-                  { id: "enrolled", label: "Face enrolled" },
-                  { id: "pending", label: "Pending face" },
+                  { id: "enrolled", label: "Enrolled" },
+                  { id: "pending", label: "Pending" },
                 ] as const
               ).map((chip) => (
                 <button
@@ -431,8 +503,8 @@ export function StudentsView({
               </div>
               <p className="mt-1 text-[13px] text-[var(--text-muted)]">
                 {students.length === 0
-                  ? "Complete the registration form to add your first student."
-                  : "Try adjusting your search text or filter chip."}
+                  ? "Complete the registration form to add your first student"
+                  : "Try adjusting your search, class selector, or filter chip"}
               </p>
             </div>
           ) : (
@@ -442,7 +514,7 @@ export function StudentsView({
                   <tr className="hairline-b text-[12px] text-[var(--text-muted)] bg-[var(--bg-sidebar)]/50">
                     <th className="py-3 px-4 font-medium">Student</th>
                     <th className="py-3 px-4 font-medium">Reg / Roll</th>
-                    <th className="py-3 px-4 font-medium">Program</th>
+                    <th className="py-3 px-4 font-medium">Classes</th>
                     <th className="py-3 px-4 font-medium">Face data</th>
                     <th className="py-3 px-4 font-medium text-right">Actions</th>
                   </tr>
@@ -453,6 +525,9 @@ export function StudentsView({
                     const thumb = samples[0]?.thumbnail;
                     const enrolled = samples.length > 0;
                     const confirmingDelete = pendingDeleteId === stu.id;
+                    const assignedClasses = (stu.classIds ?? [])
+                      .map((id) => classMap.get(id))
+                      .filter(Boolean) as ClassSession[];
 
                     return (
                       <tr
@@ -468,7 +543,7 @@ export function StudentsView({
                                 className="w-8 h-8 rounded-lg object-cover border border-[var(--border-hairline)] shrink-0"
                               />
                             ) : (
-                              <div className="w-8 h-8 rounded-lg surface-raised flex items-center justify-center text-[11px] font-medium text-[var(--text-secondary)] shrink-0">
+                              <div className="w-8 h-8 rounded-lg surface-raised flex items-center justify-center text-[12px] font-medium text-[var(--text-secondary)] shrink-0">
                                 {getInitials(stu.name)}
                               </div>
                             )}
@@ -476,11 +551,11 @@ export function StudentsView({
                               <div className="font-medium text-[var(--text-primary)] truncate">
                                 {stu.name}
                               </div>
-                              {stu.isSample ? (
-                                <div className="text-[11px] text-[var(--text-muted)]">
-                                  Sample record
-                                </div>
-                              ) : null}
+                              <div className="text-[12px] text-[var(--text-muted)] truncate">
+                                {stu.isSample
+                                  ? "Sample record"
+                                  : stu.department || stu.branch || "—"}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -492,23 +567,27 @@ export function StudentsView({
                             Roll {stu.roll}
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-[12px]">
-                          <div className="text-[var(--text-primary)]">
-                            {stu.department || "—"}
-                            {stu.branch ? ` · ${stu.branch}` : ""}
-                          </div>
-                          <div className="text-[var(--text-muted)] font-mono">
-                            {[
-                              stu.section ? `Sec ${stu.section}` : "",
-                              stu.batch || "",
-                            ]
-                              .filter(Boolean)
-                              .join(" · ") || "—"}
-                          </div>
+                        <td className="py-3 px-4">
+                          {assignedClasses.length === 0 ? (
+                            <span className="text-[12px] text-[var(--text-muted)]">
+                              Unassigned
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {assignedClasses.map((cls) => (
+                                <span
+                                  key={cls.id}
+                                  className="px-2 py-0.5 rounded-md surface-raised text-[12px] text-[var(--text-secondary)]"
+                                >
+                                  {cls.name}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <span
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium tabular-nums"
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[12px] font-medium tabular-nums"
                             style={{
                               color: enrolled
                                 ? "var(--status-present)"
@@ -526,7 +605,7 @@ export function StudentsView({
                                   : "var(--text-muted)",
                               }}
                             />
-                            {enrolled ? `${samples.length} samples` : "Not enrolled"}
+                            {enrolled ? `${samples.length} samples` : "Pending"}
                           </span>
                         </td>
                         <td className="py-3 px-4">
@@ -537,7 +616,7 @@ export function StudentsView({
                               className="h-8 px-2.5 rounded-lg surface-raised hover:bg-[var(--accent)] hover:text-white text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Camera className="w-3.5 h-3.5" strokeWidth={1.5} />
-                              <span>{enrolled ? "Update face" : "Add face"}</span>
+                              <span>{enrolled ? "Update" : "Add face"}</span>
                             </button>
                             <button
                               type="button"
@@ -553,9 +632,9 @@ export function StudentsView({
                                 onClick={async () => {
                                   await onDeleteStudent(stu.id);
                                   setPendingDeleteId(null);
-                                  onToast(`Removed ${stu.name}.`, "info");
+                                  onToast(`Removed ${stu.name}`, "info");
                                 }}
-                                className="h-8 px-2 rounded-lg bg-[#DC2626] text-white text-[11px] font-medium cursor-pointer"
+                                className="h-8 px-2.5 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
                               >
                                 Confirm
                               </button>
@@ -587,6 +666,7 @@ export function StudentsView({
           existingSamples={samplesByStudent.get(captureStudent.id) ?? []}
           defaultTarget={captureTarget}
           detector={detector}
+          tinyInputSize={tinyInputSize}
           onSaveSamples={onSaveFaceSamples}
           onClearSamples={onClearFaceSamples}
           onClose={() => setCaptureStudent(null)}

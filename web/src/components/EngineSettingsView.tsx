@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   Check,
   Copy,
   Database,
   Download,
   ExternalLink,
+  Lock,
   Shield,
   Trash2,
   Upload,
@@ -14,9 +15,11 @@ import {
 import type { RecognitionSettings } from "@/types/attendance";
 import { downloadJson } from "@/lib/csv";
 import { exportBackup } from "@/lib/db";
+import { hashPin } from "@/lib/kiosk-utils";
 
 interface EngineSettingsViewProps {
   settings: RecognitionSettings;
+  classCount: number;
   studentCount: number;
   sampleCount: number;
   attendanceCount: number;
@@ -40,17 +43,17 @@ const ARCHITECTURE_MAP = [
   {
     pyFile: "main.py",
     pyRole: "Tkinter dashboard, dark/light theme, live clock, KPI cards",
-    webRole: "AppShell + OverviewView with responsive sidebar & Recharts trend",
+    webRole: "AppShell + OverviewView with class filters & Recharts trend",
   },
   {
     pyFile: "database.py",
     pyRole: "SQLite students.db & attendance.db with unique constraints",
-    webRole: "Browser IndexedDB stores with unique registration & date guards",
+    webRole: "IndexedDB v2 with classes, unique reg & per-class date guards",
   },
   {
     pyFile: "register_student.py",
     pyRole: "7-field student form (Name, Reg, Dept, Branch, Sec, Batch, Roll)",
-    webRole: "StudentsView form + search, edit, delete & roster CSV export",
+    webRole: "StudentsView form + class assignment & roster CSV export",
   },
   {
     pyFile: "add_face.py",
@@ -60,17 +63,18 @@ const ARCHITECTURE_MAP = [
   {
     pyFile: "face_registration.py",
     pyRole: "DeepFace Facenet512 + OpenCV webcam match (Green / Red box)",
-    webRole: "LiveRecognitionView with ResNet 128-D descriptors & landmark overlay",
+    webRole: "Projector-ready LiveRecognitionView with adaptive rAF & PIN lock",
   },
   {
     pyFile: "attendance.py",
     pyRole: "Closing-time Present/Late rule + duplicate check + CSV export",
-    webRole: "AttendanceView with cutoff rule, filters & formula-safe CSV export",
+    webRole: "AttendanceView with class entry window, delta & safe CSV export",
   },
 ];
 
 export function EngineSettingsView({
   settings,
+  classCount,
   studentCount,
   sampleCount,
   attendanceCount,
@@ -84,29 +88,31 @@ export function EngineSettingsView({
 }: EngineSettingsViewProps) {
   const [copied, setCopied] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [pinDraft, setPinDraft] = useState("");
+  const [pinSaving, setPinSaving] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleCopyCli = async () => {
     try {
       await navigator.clipboard.writeText(PYTHON_CLI_COMMANDS);
       setCopied(true);
-      onToast("Copied local Python setup commands.", "success");
+      onToast("Copied local Python setup commands", "success");
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      onToast("Could not access clipboard.", "error");
+      onToast("Could not access clipboard", "error");
     }
   };
 
   const handleExportJson = async () => {
     const payload = await exportBackup();
-    downloadJson(payload, "face_attendance_backup.json");
-    onToast("Exported local IndexedDB backup JSON.", "success");
+    downloadJson(payload, "face_attendance_backup_v2.json");
+    onToast("Exported IndexedDB v2 backup JSON", "success");
   };
 
   const handleImportFile = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) {
-      onToast("Backup file exceeds the 25 MB limit.", "error");
+      onToast("Backup file exceeds the 25 MB limit", "error");
       return;
     }
     const text = await file.text();
@@ -114,9 +120,28 @@ export function EngineSettingsView({
       await onImportBackup(text);
     } catch (err) {
       onToast(
-        err instanceof Error ? err.message : "Failed to import backup.",
+        err instanceof Error ? err.message : "Failed to import backup",
         "error"
       );
+    }
+  };
+
+  const handleSavePin = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(pinDraft)) {
+      onToast("Enter a 4-digit numeric PIN", "error");
+      return;
+    }
+    setPinSaving(true);
+    try {
+      const digest = await hashPin(pinDraft);
+      onUpdateSettings({ kioskPinHash: digest });
+      setPinDraft("");
+      onToast("Projector kiosk PIN updated (stored as SHA-256 hash)", "success");
+    } catch {
+      onToast("Unable to hash PIN in this browser context", "error");
+    } finally {
+      setPinSaving(false);
     }
   };
 
@@ -127,12 +152,11 @@ export function EngineSettingsView({
           Engine & settings
         </h2>
         <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-          Configure recognition parameters, manage local data backups, and inspect the Python source mapping.
+          Tune recognition speed, projector PIN protection, local backups, and Python source mapping
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Recognition config */}
         <section className="lg:col-span-6 p-5 rounded-xl surface-card space-y-5">
           <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
             Recognition preferences
@@ -141,10 +165,30 @@ export function EngineSettingsView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
+                htmlFor="cfg-entry"
+                className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+              >
+                Default entry time
+              </label>
+              <input
+                id="cfg-entry"
+                type="time"
+                value={settings.entryTime}
+                onChange={(e) => {
+                  if (/^\d{2}:\d{2}$/.test(e.target.value)) {
+                    onUpdateSettings({ entryTime: e.target.value });
+                  }
+                }}
+                className="w-full h-9 px-3 rounded-lg surface-raised font-mono text-[13px] text-[var(--text-primary)] tabular-nums outline-none"
+              />
+            </div>
+
+            <div>
+              <label
                 htmlFor="cfg-closing"
                 className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
               >
-                Default closing time
+                Default late cutoff
               </label>
               <input
                 id="cfg-closing"
@@ -158,7 +202,9 @@ export function EngineSettingsView({
                 className="w-full h-9 px-3 rounded-lg surface-raised font-mono text-[13px] text-[var(--text-primary)] tabular-nums outline-none"
               />
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
                 htmlFor="cfg-target"
@@ -182,45 +228,37 @@ export function EngineSettingsView({
                 <option value={50}>50 samples (matches add_face.py)</option>
               </select>
             </div>
-          </div>
 
-          <div>
-            <div className="text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
-              Face detector backend
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onUpdateSettings({ detector: "tiny" })}
-                className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
-                  settings.detector === "tiny"
-                    ? "bg-[var(--accent-subtle)] border-[var(--accent)]"
-                    : "surface-raised border-[var(--border-hairline)] hover:bg-[var(--bg-canvas)]"
-                }`}
+            <div>
+              <label
+                htmlFor="cfg-speed"
+                className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
               >
-                <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                  TinyFaceDetector
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                  Fast real-time webcam tracking (193 KB)
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => onUpdateSettings({ detector: "ssd" })}
-                className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
+                Detector speed / resolution
+              </label>
+              <select
+                id="cfg-speed"
+                value={
                   settings.detector === "ssd"
-                    ? "bg-[var(--accent-subtle)] border-[var(--accent)]"
-                    : "surface-raised border-[var(--border-hairline)] hover:bg-[var(--bg-canvas)]"
-                }`}
+                    ? "ssd"
+                    : `tiny-${settings.tinyInputSize}`
+                }
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "ssd") {
+                    onUpdateSettings({ detector: "ssd" });
+                  } else if (v === "tiny-416") {
+                    onUpdateSettings({ detector: "tiny", tinyInputSize: 416 });
+                  } else {
+                    onUpdateSettings({ detector: "tiny", tinyInputSize: 320 });
+                  }
+                }}
+                className="w-full h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] outline-none"
               >
-                <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                  SSD MobileNetV1
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                  Higher accuracy on group photos (5.6 MB)
-                </div>
-              </button>
+                <option value="tiny-320">Tiny 320px (fastest FPS)</option>
+                <option value="tiny-416">Tiny 416px (balanced)</option>
+                <option value="ssd">SSD MobileNetV1 (group photos)</option>
+              </select>
             </div>
           </div>
 
@@ -244,138 +282,237 @@ export function EngineSettingsView({
               }
               className="w-full accent-[var(--accent)]"
             />
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-              Lower values require closer facial similarity before marking attendance. Recommended range: 0.46 to 0.55.
+            <p className="mt-1 text-[12px] text-[var(--text-muted)]">
+              Lower values demand tighter similarity before marking attendance (0.46 to 0.55 recommended)
             </p>
           </div>
 
+          <div className="space-y-2.5 pt-2 hairline-t text-[13px]">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-[var(--text-secondary)]">
+                Play confirmation chime on check-in
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.soundEnabled}
+                onChange={(e) =>
+                  onUpdateSettings({ soundEnabled: e.target.checked })
+                }
+                className="accent-[var(--accent)] w-4 h-4"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span className="text-[var(--text-secondary)]">
+                Hide unknown face banners in Projector view
+              </span>
+              <input
+                type="checkbox"
+                checked={settings.hideUnknownInProjector}
+                onChange={(e) =>
+                  onUpdateSettings({ hideUnknownInProjector: e.target.checked })
+                }
+                className="accent-[var(--accent)] w-4 h-4"
+              />
+            </label>
+          </div>
+
           <div className="p-3.5 rounded-xl surface-raised flex items-start gap-2.5 text-[12px] text-[var(--text-secondary)]">
-            <Shield className="w-4 h-4 text-[var(--status-present)] shrink-0 mt-0.5" strokeWidth={1.5} />
+            <Shield
+              className="w-4 h-4 shrink-0 mt-0.5"
+              strokeWidth={1.5}
+              style={{ color: "var(--status-present)" }}
+            />
             <span>
-              Biometric privacy: neural models load from this app&apos;s own origin. Webcam frames, 224×224 thumbnails, and 128-D descriptors remain inside your browser&apos;s local IndexedDB storage.
+              Biometric privacy: neural models load from this app&apos;s own origin. Camera frames, 224×224 crops, and 128-D descriptors stay inside IndexedDB
             </span>
           </div>
         </section>
 
-        {/* Storage & backup */}
-        <section className="lg:col-span-6 p-5 rounded-xl surface-card space-y-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
-              Local database & backups
-            </h3>
-            <Database className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl surface-raised">
-              <div className="text-[11px] text-[var(--text-muted)]">Students</div>
-              <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
-                {studentCount}
-              </div>
+        <div className="lg:col-span-6 space-y-5">
+          {/* Projector Kiosk PIN Protection */}
+          <section className="p-5 rounded-xl surface-card space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
+                Projector kiosk PIN lock
+              </h3>
+              <Lock className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
             </div>
-            <div className="p-3.5 rounded-xl surface-raised">
-              <div className="text-[11px] text-[var(--text-muted)]">Face crops</div>
-              <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
-                {sampleCount}
-              </div>
-            </div>
-            <div className="p-3.5 rounded-xl surface-raised">
-              <div className="text-[11px] text-[var(--text-muted)]">Attendance</div>
-              <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
-                {attendanceCount}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleExportJson}
-              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Download className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-              <span>Export backup JSON</span>
-            </button>
-
-            <input
-              ref={importInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              onChange={(e) => {
-                void handleImportFile(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => importInputRef.current?.click()}
-              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Upload className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-              <span>Import backup JSON</span>
-            </button>
-
-            {hasSampleData ? (
+            <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+              Protect fullscreen classroom projector controls with a 4-digit PIN hashed locally using SHA-256
+            </p>
+            <form onSubmit={handleSavePin} className="flex items-center gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={pinDraft}
+                onChange={(e) =>
+                  setPinDraft(e.target.value.replace(/\D/g, "").slice(0, 4))
+                }
+                placeholder={settings.kioskPinHash ? "New 4-digit PIN" : "Set 4-digit PIN"}
+                className="flex-1 h-9 px-3 rounded-lg surface-raised font-mono text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
               <button
-                type="button"
-                onClick={() => onClearSample()}
-                className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
+                type="submit"
+                disabled={pinSaving}
+                className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium cursor-pointer disabled:opacity-50"
               >
-                Remove sample cohort
+                {settings.kioskPinHash ? "Update PIN" : "Enable PIN"}
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onLoadSample()}
-                className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
-              >
-                Load sample cohort
-              </button>
-            )}
-          </div>
-
-          <div className="pt-4 hairline-t flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                Reset local storage
-              </div>
-              <div className="text-[12px] text-[var(--text-muted)]">
-                Deletes all students, face embeddings, and attendance logs from this browser.
-              </div>
-            </div>
-            {confirmReset ? (
-              <div className="flex items-center gap-2 shrink-0">
+              {settings.kioskPinHash ? (
                 <button
                   type="button"
-                  onClick={() => setConfirmReset(false)}
-                  className="h-8 px-2.5 rounded-lg surface-raised text-[12px] text-[var(--text-primary)] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await onResetAll();
-                    setConfirmReset(false);
+                  onClick={() => {
+                    onUpdateSettings({ kioskPinHash: "" });
+                    onToast("Projector PIN removed", "info");
                   }}
-                  className="h-8 px-3 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
+                  className="h-9 px-3 rounded-lg surface-raised text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                 >
-                  Confirm wipe
+                  Clear
                 </button>
+              ) : null}
+            </form>
+            <div className="text-[12px] text-[var(--text-muted)]">
+              Status:{" "}
+              <span
+                className="font-medium"
+                style={{
+                  color: settings.kioskPinHash
+                    ? "var(--status-present)"
+                    : "var(--text-secondary)",
+                }}
+              >
+                {settings.kioskPinHash ? "PIN protection active" : "Not configured"}
+              </span>
+            </div>
+          </section>
+
+          {/* Local Storage & Backups */}
+          <section className="p-5 rounded-xl surface-card space-y-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
+                Local database & backups
+              </h3>
+              <Database className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3 rounded-xl surface-raised">
+                <div className="text-[12px] text-[var(--text-muted)]">Classes</div>
+                <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
+                  {classCount}
+                </div>
               </div>
-            ) : (
+              <div className="p-3 rounded-xl surface-raised">
+                <div className="text-[12px] text-[var(--text-muted)]">Students</div>
+                <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
+                  {studentCount}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl surface-raised">
+                <div className="text-[12px] text-[var(--text-muted)]">Face crops</div>
+                <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
+                  {sampleCount}
+                </div>
+              </div>
+              <div className="p-3 rounded-xl surface-raised">
+                <div className="text-[12px] text-[var(--text-muted)]">Logs</div>
+                <div className="mt-1 font-mono text-[20px] font-medium tabular-nums text-[var(--text-primary)]">
+                  {attendanceCount}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmReset(true)}
-                className="h-8 px-3 rounded-lg bg-[var(--status-absent-bg)] text-[var(--status-absent)] text-[12px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                onClick={() => void handleExportJson()}
+                className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Clear all</span>
+                <Download className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+                <span>Export JSON</span>
               </button>
-            )}
-          </div>
-        </section>
+
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                onChange={(e) => {
+                  void handleImportFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+                <span>Import JSON</span>
+              </button>
+
+              {hasSampleData ? (
+                <button
+                  type="button"
+                  onClick={() => void onClearSample()}
+                  className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
+                >
+                  Remove sample cohort
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void onLoadSample()}
+                  className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
+                >
+                  Load sample cohort
+                </button>
+              )}
+            </div>
+
+            <div className="pt-4 hairline-t flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                  Reset local storage
+                </div>
+                <div className="text-[12px] text-[var(--text-muted)]">
+                  Deletes all classes, students, embeddings, and logs
+                </div>
+              </div>
+              {confirmReset ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="h-8 px-2.5 rounded-lg surface-raised text-[12px] text-[var(--text-primary)] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onResetAll();
+                      setConfirmReset(false);
+                    }}
+                    className="h-8 px-3 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
+                  >
+                    Confirm wipe
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="h-8 px-3 rounded-lg bg-[var(--status-absent-bg)] text-[var(--status-absent)] text-[12px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Clear all</span>
+                </button>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
 
       {/* Original Python Engine Mapping */}
@@ -412,7 +549,7 @@ export function EngineSettingsView({
             <tbody className="divide-y divide-[var(--border-hairline)] text-[13px]">
               {ARCHITECTURE_MAP.map((row) => (
                 <tr key={row.pyFile}>
-                  <td className="py-3 px-5 font-mono text-[12px] text-[var(--accent)] whitespace-nowrap">
+                  <td className="py-3 px-5 font-mono text-[12px] text-[var(--accent-ink)] whitespace-nowrap">
                     {row.pyFile}
                   </td>
                   <td className="py-3 px-5 text-[var(--text-secondary)]">
@@ -434,12 +571,12 @@ export function EngineSettingsView({
             </span>
             <button
               type="button"
-              onClick={handleCopyCli}
-              className="h-7 px-2.5 rounded-md surface-card hover:bg-[var(--bg-raised)] text-[11px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+              onClick={() => void handleCopyCli()}
+              className="h-7 px-2.5 rounded-md surface-card hover:bg-[var(--bg-raised)] text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
             >
               {copied ? (
                 <>
-                  <Check className="w-3 h-3 text-[var(--status-present)]" strokeWidth={1.75} />
+                  <Check className="w-3 h-3" strokeWidth={1.75} style={{ color: "var(--status-present)" }} />
                   <span>Copied</span>
                 </>
               ) : (

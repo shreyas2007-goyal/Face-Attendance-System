@@ -10,7 +10,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { DetectorBackend, FaceSample, Student } from "@/types/attendance";
+import type {
+  DetectorBackend,
+  FaceSample,
+  Student,
+  TinyInputSize,
+} from "@/types/attendance";
 import {
   cropFaceTo224DataUrl,
   detectFacesWithDescriptors,
@@ -22,6 +27,7 @@ interface FaceCaptureModalProps {
   existingSamples: FaceSample[];
   defaultTarget: 10 | 25 | 50;
   detector: DetectorBackend;
+  tinyInputSize: TinyInputSize;
   onSaveSamples: (
     studentId: string,
     samples: Array<{ descriptor: number[]; thumbnail: string; poseLabel: string }>,
@@ -51,6 +57,7 @@ export function FaceCaptureModal({
   existingSamples,
   defaultTarget,
   detector,
+  tinyInputSize,
   onSaveSamples,
   onClearSamples,
   onClose,
@@ -175,7 +182,7 @@ export function FaceCaptureModal({
 
       busyRef.current = true;
       try {
-        const faces = await detectFacesWithDescriptors(video, detector);
+        const faces = await detectFacesWithDescriptors(video, detector, tinyInputSize);
         if (overlay) {
           overlay.width = video.videoWidth;
           overlay.height = video.videoHeight;
@@ -244,7 +251,7 @@ export function FaceCaptureModal({
         captureTimerRef.current = null;
       }
     };
-  }, [capturing, cameraActive, detector, target]);
+  }, [capturing, cameraActive, detector, tinyInputSize, target]);
 
   const handleUploadFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -274,7 +281,7 @@ export function FaceCaptureModal({
         el.src = dataUrl;
       });
 
-      const faces = await detectFacesWithDescriptors(img, detector);
+      const faces = await detectFacesWithDescriptors(img, detector, tinyInputSize);
       if (faces.length === 0) {
         skipped += 1;
         continue;
@@ -487,7 +494,7 @@ export function FaceCaptureModal({
                         type="button"
                         disabled={drafts.length >= target}
                         onClick={() => setCapturing(true)}
-                        className="h-9 px-4 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="h-9 px-4 rounded-lg bg-[#047857] hover:bg-[#065F46] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Camera className="w-4 h-4" strokeWidth={1.5} />
                         <span>Start capturing</span>

@@ -6,25 +6,30 @@ import type {
   AppTab,
   AttendanceRecord,
   AttendanceStatus,
+  ClassSession,
   FaceSample,
   RecognitionSettings,
   Student,
 } from "@/types/attendance";
 import {
+  addClassSession,
   addStudent,
   appendStudentFaceSamples,
   clearAllData,
   clearSampleCohort,
   clearStudentFaceSamples,
   deleteAttendanceRecord,
+  deleteClassSession,
   deleteStudent,
   getAllAttendance,
+  getAllClasses,
   getAllFaceSamples,
   getAllStudents,
   importBackup,
   loadSampleCohort,
   markAttendance,
   replaceStudentFaceSamples,
+  updateClassSession,
   updateStudent,
 } from "@/lib/db";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "@/lib/settings";
@@ -32,6 +37,7 @@ import { formatDateDMY, formatTimeHMS } from "@/lib/date";
 import { AppShell } from "@/components/AppShell";
 import { OverviewView } from "@/components/OverviewView";
 import { LiveRecognitionView } from "@/components/LiveRecognitionView";
+import { ClassesView } from "@/components/ClassesView";
 import { StudentsView } from "@/components/StudentsView";
 import { AttendanceView } from "@/components/AttendanceView";
 import { EngineSettingsView } from "@/components/EngineSettingsView";
@@ -44,6 +50,7 @@ interface ToastItem {
 
 export function AttendanceWorkspace() {
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
+  const [classes, setClasses] = useState<ClassSession[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [faceSamples, setFaceSamples] = useState<FaceSample[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
@@ -66,23 +73,24 @@ export function AttendanceWorkspace() {
 
   const refreshData = useCallback(async () => {
     try {
-      const [stuRows, sampleRows, attRows] = await Promise.all([
+      const [clsRows, stuRows, sampleRows, attRows] = await Promise.all([
+        getAllClasses(),
         getAllStudents(),
         getAllFaceSamples(),
         getAllAttendance(),
       ]);
+      setClasses(clsRows);
       setStudents(stuRows);
       setFaceSamples(sampleRows);
       setAttendance(attRows);
     } catch (err) {
       pushToast(
-        err instanceof Error ? err.message : "Unable to load local database.",
+        err instanceof Error ? err.message : "Unable to load local database",
         "error"
       );
     }
   }, [pushToast]);
 
-  // Initial load & live clock
   useEffect(() => {
     const loaded = loadSettings();
     setSettings(loaded);
@@ -117,6 +125,54 @@ export function AttendanceWorkspace() {
   const handleToggleTheme = useCallback(() => {
     handleUpdateSettings({ theme: settings.theme === "dark" ? "light" : "dark" });
   }, [handleUpdateSettings, settings.theme]);
+
+  const handleAddClass = useCallback(
+    async (input: Omit<ClassSession, "id" | "createdAt">) => {
+      const created = await addClassSession(input);
+      setClasses((prev) =>
+        [...prev, created].sort((a, b) => a.entryTime.localeCompare(b.entryTime))
+      );
+      if (!settings.activeClassId) {
+        handleUpdateSettings({ activeClassId: created.id });
+      }
+      return created;
+    },
+    [handleUpdateSettings, settings.activeClassId]
+  );
+
+  const handleUpdateClass = useCallback(async (cls: ClassSession) => {
+    const updated = await updateClassSession(cls);
+    setClasses((prev) =>
+      prev
+        .map((c) => (c.id === updated.id ? updated : c))
+        .sort((a, b) => a.entryTime.localeCompare(b.entryTime))
+    );
+  }, []);
+
+  const handleDeleteClass = useCallback(
+    async (id: string) => {
+      await deleteClassSession(id);
+      setClasses((prev) => prev.filter((c) => c.id !== id));
+      setStudents((prev) =>
+        prev.map((s) => ({
+          ...s,
+          classIds: (s.classIds ?? []).filter((cid) => cid !== id),
+        }))
+      );
+      if (settings.activeClassId === id) {
+        handleUpdateSettings({ activeClassId: "" });
+      }
+    },
+    [handleUpdateSettings, settings.activeClassId]
+  );
+
+  const handleSelectClassForScan = useCallback(
+    (classId: string) => {
+      handleUpdateSettings({ activeClassId: classId });
+      setActiveTab("recognize");
+    },
+    [handleUpdateSettings]
+  );
 
   const handleAddStudent = useCallback(
     async (input: Omit<Student, "id" | "createdAt">) => {
@@ -167,17 +223,22 @@ export function AttendanceWorkspace() {
     async (input: {
       studentId?: string;
       studentName: string;
+      classId?: string;
+      className?: string;
+      scheduledEntryTime?: string;
+      closingTime?: string;
+      time?: string;
       status: AttendanceStatus;
       confidence?: number;
       source: "webcam" | "photo" | "manual";
     }) => {
       const res = await markAttendance(input);
       if (res.created) {
-        setAttendance((prev) => [res.record, ...prev]);
+        await refreshData();
       }
       return res;
     },
-    []
+    [refreshData]
   );
 
   const handleDeleteAttendance = useCallback(async (id: string) => {
@@ -188,28 +249,31 @@ export function AttendanceWorkspace() {
   const handleLoadSample = useCallback(async () => {
     setIsBusy(true);
     try {
-      await loadSampleCohort();
+      const { firstClassId } = await loadSampleCohort();
       await refreshData();
-      pushToast("Loaded 6 sample students and 7-day attendance history.", "success");
+      if (!settings.activeClassId && firstClassId) {
+        handleUpdateSettings({ activeClassId: firstClassId });
+      }
+      pushToast("Loaded 3 sample classes, 6 students, and entry-time logs", "success");
     } catch (err) {
       pushToast(
-        err instanceof Error ? err.message : "Failed to load sample cohort.",
+        err instanceof Error ? err.message : "Failed to load sample cohort",
         "error"
       );
     } finally {
       setIsBusy(false);
     }
-  }, [refreshData, pushToast]);
+  }, [handleUpdateSettings, refreshData, pushToast, settings.activeClassId]);
 
   const handleClearSample = useCallback(async () => {
     setIsBusy(true);
     try {
       await clearSampleCohort();
       await refreshData();
-      pushToast("Sample cohort removed.", "info");
+      pushToast("Sample cohort removed", "info");
     } catch (err) {
       pushToast(
-        err instanceof Error ? err.message : "Failed to remove sample data.",
+        err instanceof Error ? err.message : "Failed to remove sample data",
         "error"
       );
     } finally {
@@ -221,39 +285,50 @@ export function AttendanceWorkspace() {
     setIsBusy(true);
     try {
       await clearAllData();
+      setClasses([]);
       setStudents([]);
       setFaceSamples([]);
       setAttendance([]);
-      pushToast("All local data cleared.", "info");
+      handleUpdateSettings({ activeClassId: "" });
+      pushToast("All local data cleared", "info");
     } catch (err) {
       pushToast(
-        err instanceof Error ? err.message : "Failed to clear database.",
+        err instanceof Error ? err.message : "Failed to clear database",
         "error"
       );
     } finally {
       setIsBusy(false);
     }
-  }, [pushToast]);
+  }, [handleUpdateSettings, pushToast]);
 
   const handleImportBackup = useCallback(
     async (rawJson: string) => {
       const stats = await importBackup(rawJson);
       await refreshData();
       pushToast(
-        `Imported ${stats.students} students, ${stats.faceSamples} face crops, and ${stats.attendance} records.`,
+        `Imported ${stats.classes} classes, ${stats.students} students, ${stats.faceSamples} crops, and ${stats.attendance} logs`,
         "success"
       );
     },
     [refreshData, pushToast]
   );
 
-  const enrolledCount = useMemo(() => {
-    return new Set(faceSamples.map((s) => s.studentId)).size;
-  }, [faceSamples]);
+  const activeClass = useMemo(
+    () => classes.find((c) => c.id === settings.activeClassId) ?? null,
+    [classes, settings.activeClassId]
+  );
+
+  const enrolledCount = useMemo(
+    () => new Set(faceSamples.map((s) => s.studentId)).size,
+    [faceSamples]
+  );
 
   const hasSampleData = useMemo(
-    () => students.some((s) => s.isSample) || attendance.some((a) => a.isSample),
-    [students, attendance]
+    () =>
+      classes.some((c) => c.isSample) ||
+      students.some((s) => s.isSample) ||
+      attendance.some((a) => a.isSample),
+    [classes, students, attendance]
   );
 
   return (
@@ -262,19 +337,26 @@ export function AttendanceWorkspace() {
       onTabChange={setActiveTab}
       clockDate={clockDate}
       clockTime={clockTime}
-      closingTime={settings.closingTime}
+      activeClass={activeClass}
+      fallbackEntryTime={settings.entryTime}
+      fallbackClosingTime={settings.closingTime}
       theme={settings.theme}
       onToggleTheme={handleToggleTheme}
       enrolledCount={enrolledCount}
       studentCount={students.length}
+      classCount={classes.length}
     >
       {activeTab === "overview" ? (
         <OverviewView
+          classes={classes}
           students={students}
           faceSamples={faceSamples}
           attendance={attendance}
-          closingTime={settings.closingTime}
+          activeClassId={settings.activeClassId}
+          fallbackEntryTime={settings.entryTime}
+          fallbackClosingTime={settings.closingTime}
           onNavigate={setActiveTab}
+          onSelectClassForScan={handleSelectClassForScan}
           onLoadSample={handleLoadSample}
           onClearSample={handleClearSample}
           isBusy={isBusy}
@@ -283,9 +365,12 @@ export function AttendanceWorkspace() {
 
       {activeTab === "recognize" ? (
         <LiveRecognitionView
+          classes={classes}
           students={students}
           faceSamples={faceSamples}
+          attendance={attendance}
           settings={settings}
+          clockTime={clockTime}
           onUpdateSettings={handleUpdateSettings}
           onMarkAttendance={handleMarkAttendance}
           onNavigate={setActiveTab}
@@ -293,11 +378,27 @@ export function AttendanceWorkspace() {
         />
       ) : null}
 
+      {activeTab === "classes" ? (
+        <ClassesView
+          classes={classes}
+          students={students}
+          attendance={attendance}
+          activeClassId={settings.activeClassId}
+          onAddClass={handleAddClass}
+          onUpdateClass={handleUpdateClass}
+          onDeleteClass={handleDeleteClass}
+          onSelectClassForScan={handleSelectClassForScan}
+          onToast={pushToast}
+        />
+      ) : null}
+
       {activeTab === "students" ? (
         <StudentsView
+          classes={classes}
           students={students}
           faceSamples={faceSamples}
           detector={settings.detector}
+          tinyInputSize={settings.tinyInputSize}
           captureTarget={settings.captureTarget}
           onAddStudent={handleAddStudent}
           onUpdateStudent={handleUpdateStudent}
@@ -310,9 +411,11 @@ export function AttendanceWorkspace() {
 
       {activeTab === "attendance" ? (
         <AttendanceView
+          classes={classes}
           students={students}
           attendance={attendance}
-          closingTime={settings.closingTime}
+          fallbackEntryTime={settings.entryTime}
+          fallbackClosingTime={settings.closingTime}
           onMarkManual={handleMarkAttendance}
           onDeleteRecord={handleDeleteAttendance}
           onToast={pushToast}
@@ -322,6 +425,7 @@ export function AttendanceWorkspace() {
       {activeTab === "settings" ? (
         <EngineSettingsView
           settings={settings}
+          classCount={classes.length}
           studentCount={students.length}
           sampleCount={faceSamples.length}
           attendanceCount={attendance.length}
@@ -335,31 +439,33 @@ export function AttendanceWorkspace() {
         />
       ) : null}
 
-      {/* Toast Notifications */}
       {toasts.length > 0 ? (
         <div
-          className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-full max-w-sm pointer-events-none px-4 sm:px-0"
+          className="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 w-full max-w-sm pointer-events-none px-4 sm:px-0"
           aria-live="polite"
         >
           {toasts.map((toast) => (
             <div
               key={toast.id}
-              className="pointer-events-auto px-3.5 py-2.5 rounded-xl surface-card shadow-xl flex items-center gap-2.5 text-[13px] text-[var(--text-primary)]"
+              className="pointer-events-auto px-3.5 py-2.5 rounded-xl surface-card shadow-md flex items-center gap-2.5 text-[13px] text-[var(--text-primary)]"
             >
               {toast.kind === "success" ? (
                 <CheckCircle2
-                  className="w-4 h-4 text-[var(--status-present)] shrink-0"
+                  className="w-4 h-4 shrink-0"
                   strokeWidth={1.6}
+                  style={{ color: "var(--status-present)" }}
                 />
               ) : toast.kind === "error" ? (
                 <AlertCircle
-                  className="w-4 h-4 text-[var(--status-absent)] shrink-0"
+                  className="w-4 h-4 shrink-0"
                   strokeWidth={1.6}
+                  style={{ color: "var(--status-absent)" }}
                 />
               ) : (
                 <Info
-                  className="w-4 h-4 text-[var(--accent)] shrink-0"
+                  className="w-4 h-4 shrink-0"
                   strokeWidth={1.6}
+                  style={{ color: "var(--accent-ink)" }}
                 />
               )}
               <span className="flex-1">{toast.message}</span>

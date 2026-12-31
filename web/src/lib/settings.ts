@@ -1,20 +1,24 @@
 import type { RecognitionSettings } from "@/types/attendance";
+import { isValidHHMM } from "@/lib/date";
 
 const SETTINGS_KEY = "fasr_settings_v1";
 
 export const DEFAULT_SETTINGS: RecognitionSettings = {
+  entryTime: "09:00",
   closingTime: "09:30",
+  activeClassId: "",
+  matchOnlyActiveClass: false,
   distanceThreshold: 0.52,
   detector: "tiny",
+  tinyInputSize: 320,
   showLandmarks: false,
   autoMarkAttendance: true,
+  soundEnabled: true,
+  hideUnknownInProjector: false,
+  kioskPinHash: "",
   captureTarget: 10,
   theme: "dark",
 };
-
-function isValidTime(value: unknown): value is string {
-  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-}
 
 export function loadSettings(): RecognitionSettings {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
@@ -23,9 +27,17 @@ export function loadSettings(): RecognitionSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<RecognitionSettings>;
     return {
-      closingTime: isValidTime(parsed.closingTime)
+      entryTime: isValidHHMM(parsed.entryTime)
+        ? parsed.entryTime
+        : DEFAULT_SETTINGS.entryTime,
+      closingTime: isValidHHMM(parsed.closingTime)
         ? parsed.closingTime
         : DEFAULT_SETTINGS.closingTime,
+      activeClassId:
+        typeof parsed.activeClassId === "string"
+          ? parsed.activeClassId.slice(0, 80)
+          : "",
+      matchOnlyActiveClass: Boolean(parsed.matchOnlyActiveClass),
       distanceThreshold:
         typeof parsed.distanceThreshold === "number" &&
         parsed.distanceThreshold >= 0.35 &&
@@ -33,11 +45,21 @@ export function loadSettings(): RecognitionSettings {
           ? parsed.distanceThreshold
           : DEFAULT_SETTINGS.distanceThreshold,
       detector: parsed.detector === "ssd" ? "ssd" : "tiny",
+      tinyInputSize: parsed.tinyInputSize === 416 ? 416 : 320,
       showLandmarks: Boolean(parsed.showLandmarks),
       autoMarkAttendance:
         typeof parsed.autoMarkAttendance === "boolean"
           ? parsed.autoMarkAttendance
           : DEFAULT_SETTINGS.autoMarkAttendance,
+      soundEnabled:
+        typeof parsed.soundEnabled === "boolean"
+          ? parsed.soundEnabled
+          : DEFAULT_SETTINGS.soundEnabled,
+      hideUnknownInProjector: Boolean(parsed.hideUnknownInProjector),
+      kioskPinHash:
+        typeof parsed.kioskPinHash === "string" && /^[a-f0-9]{64}$/.test(parsed.kioskPinHash)
+          ? parsed.kioskPinHash
+          : "",
       captureTarget:
         parsed.captureTarget === 25 || parsed.captureTarget === 50
           ? parsed.captureTarget

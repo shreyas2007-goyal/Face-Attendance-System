@@ -15,17 +15,20 @@
   --bg-raised: #F1F5F9;
   --border-hairline: rgba(15, 23, 42, 0.09);
   --text-primary: #0F172A;
-  --text-secondary: #475569;
-  --text-muted: #64748B;
+  --text-secondary: #334155;
+  --text-muted: #526074;
   --accent: #2563EB;
   --accent-hover: #1D4ED8;
-  --accent-subtle: rgba(37, 99, 235, 0.10);
-  --status-present: #059669;
-  --status-present-bg: rgba(16, 185, 129, 0.12);
-  --status-late: #D97706;
-  --status-late-bg: rgba(245, 158, 11, 0.12);
+  --accent-ink: #1D4ED8;
+  --accent-subtle: rgba(37, 99, 235, 0.09);
+  --status-present: #047857;
+  --status-present-solid: #047857;
+  --status-present-bg: rgba(4, 120, 87, 0.10);
+  --status-late: #B45309;
+  --status-late-solid: #B45309;
+  --status-late-bg: rgba(180, 83, 9, 0.10);
   --status-absent: #DC2626;
-  --status-absent-bg: rgba(239, 68, 68, 0.10);
+  --status-absent-bg: rgba(220, 38, 38, 0.09);
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -37,14 +40,17 @@
   --bg-raised: #1A2233;
   --border-hairline: rgba(226, 232, 240, 0.08);
   --text-primary: #F1F5F9;
-  --text-secondary: #94A3B8;
-  --text-muted: #7C8AA0;
-  --accent: #3B82F6;
-  --accent-hover: #2563EB;
-  --accent-subtle: rgba(59, 130, 246, 0.15);
+  --text-secondary: #CBD5E1;
+  --text-muted: #8594AB;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-ink: #60A5FA;
+  --accent-subtle: rgba(37, 99, 235, 0.18);
   --status-present: #34D399;
+  --status-present-solid: #047857;
   --status-present-bg: rgba(16, 185, 129, 0.14);
   --status-late: #FBBF24;
+  --status-late-solid: #B45309;
   --status-late-bg: rgba(245, 158, 11, 0.14);
   --status-absent: #F87171;
   --status-absent-bg: rgba(239, 68, 68, 0.14);
@@ -93,7 +99,7 @@ body {
 @keyframes view-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -102,7 +108,7 @@ body {
 }
 
 .animate-view-enter {
-  animation: view-enter 280ms var(--ease-standard) both;
+  animation: view-enter 260ms var(--ease-standard) both;
 }
 
 /* Signature hairline optical viewfinder brackets */
@@ -113,10 +119,9 @@ body {
 .viewfinder-bracket::after {
   content: "";
   position: absolute;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   pointer-events: none;
-  border-color: rgba(148, 163, 184, 0.45);
   z-index: 10;
 }
 .viewfinder-bracket::before {
@@ -137,8 +142,8 @@ body {
 .viewfinder-bracket-bottom::after {
   content: "";
   position: absolute;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   pointer-events: none;
   z-index: 10;
 }
@@ -173,8 +178,7 @@ body {
   background: rgba(100, 116, 139, 0.45);
 }
 
-/* Accessible focus ring */
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }

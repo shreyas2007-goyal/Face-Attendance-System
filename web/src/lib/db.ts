@@ -2,22 +2,34 @@ import type {
   AttendanceRecord,
   AttendanceStatus,
   BackupPayload,
+  ClassSession,
   FaceSample,
   Student,
 } from "@/types/attendance";
-import { formatDateDMY, formatTimeHMS, getLastNDatesDMY } from "@/lib/date";
+import {
+  computeEntryDeltaMinutes,
+  formatDateDMY,
+  formatTimeHMS,
+  getLastNDatesDMY,
+  isValidHHMM,
+} from "@/lib/date";
 
 const DB_NAME = "face_attendance_recognizer_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
+const STORE_CLASSES = "classes";
 const STORE_STUDENTS = "students";
 const STORE_SAMPLES = "face_samples";
 const STORE_ATTENDANCE = "attendance";
 
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+const MAX_IMPORT_CLASSES = 500;
 const MAX_IMPORT_STUDENTS = 5000;
 const MAX_IMPORT_SAMPLES = 25000;
 const MAX_IMPORT_ATTENDANCE = 50000;
+
+export const GENERAL_CLASS_ID = "general";
+export const GENERAL_CLASS_NAME = "General";
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -37,21 +49,70 @@ function openDb(): Promise<IDBDatabase> {
   dbPromise = new Promise((resolve, reject) => {
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
 
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
+      const tx = request.transaction!;
+
+      if (!db.objectStoreNames.contains(STORE_CLASSES)) {
+        db.createObjectStore(STORE_CLASSES, { keyPath: "id" });
+      }
+
       if (!db.objectStoreNames.contains(STORE_STUDENTS)) {
         const studentStore = db.createObjectStore(STORE_STUDENTS, { keyPath: "id" });
         studentStore.createIndex("registration", "registration", { unique: true });
+      } else if (event.oldVersion < 2) {
+        const studentStore = tx.objectStore(STORE_STUDENTS);
+        const cursorReq = studentStore.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) return;
+          const val = cursor.value as Student;
+          if (!Array.isArray(val.classIds)) {
+            cursor.update({ ...val, classIds: [] });
+          }
+          cursor.continue();
+        };
       }
+
       if (!db.objectStoreNames.contains(STORE_SAMPLES)) {
         const sampleStore = db.createObjectStore(STORE_SAMPLES, { keyPath: "id" });
         sampleStore.createIndex("studentId", "studentId", { unique: false });
       }
+
       if (!db.objectStoreNames.contains(STORE_ATTENDANCE)) {
         const attStore = db.createObjectStore(STORE_ATTENDANCE, { keyPath: "id" });
-        attStore.createIndex("studentName_date", ["studentName", "attendanceDate"], {
+        attStore.createIndex("student_date_class", ["studentName", "attendanceDate", "classId"], {
           unique: true,
         });
+      } else if (event.oldVersion < 2) {
+        const attStore = tx.objectStore(STORE_ATTENDANCE);
+        if (attStore.indexNames.contains("studentName_date")) {
+          attStore.deleteIndex("studentName_date");
+        }
+        // Backfill classId & className on legacy v1 rows before enforcing compound index
+        const cursorReq = attStore.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (!cursor) {
+            if (!attStore.indexNames.contains("student_date_class")) {
+              attStore.createIndex(
+                "student_date_class",
+                ["studentName", "attendanceDate", "classId"],
+                { unique: true }
+              );
+            }
+            return;
+          }
+          const val = cursor.value as Partial<AttendanceRecord>;
+          if (!val.classId || !val.className) {
+            cursor.update({
+              ...val,
+              classId: val.classId || GENERAL_CLASS_ID,
+              className: val.className || GENERAL_CLASS_NAME,
+            });
+          }
+          cursor.continue();
+        };
       }
     };
 
@@ -80,11 +141,108 @@ function wrapTransaction(tx: IDBTransaction): Promise<void> {
   });
 }
 
+function dmyToSortKey(dateDMY: string, timeHMS: string): string {
+  const parts = dateDMY.split("-");
+  const isoDate = parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : dateDMY;
+  return `${isoDate}T${timeHMS}`;
+}
+
+// =====================================
+// CLASSES
+// =====================================
+
+export async function getAllClasses(): Promise<ClassSession[]> {
+  const db = await openDb();
+  const tx = db.transaction(STORE_CLASSES, "readonly");
+  const rows = await wrapRequest<ClassSession[]>(tx.objectStore(STORE_CLASSES).getAll());
+  return rows.sort((a, b) => a.entryTime.localeCompare(b.entryTime));
+}
+
+export async function addClassSession(
+  input: Omit<ClassSession, "id" | "createdAt">
+): Promise<ClassSession> {
+  const name = input.name.trim();
+  if (!name) {
+    throw new Error("Class name is required");
+  }
+  const entryTime = isValidHHMM(input.entryTime) ? input.entryTime : "09:00";
+  const closingTime = isValidHHMM(input.closingTime) ? input.closingTime : "09:15";
+  if (closingTime < entryTime) {
+    throw new Error("Closing cutoff must be at or after entry time");
+  }
+
+  const record: ClassSession = {
+    id: createId(),
+    name: name.slice(0, 80),
+    code: input.code.trim().slice(0, 24),
+    department: input.department.trim().slice(0, 80),
+    section: input.section.trim().slice(0, 24),
+    room: input.room.trim().slice(0, 40),
+    entryTime,
+    closingTime,
+    createdAt: new Date().toISOString(),
+    isSample: Boolean(input.isSample),
+  };
+
+  const db = await openDb();
+  const tx = db.transaction(STORE_CLASSES, "readwrite");
+  tx.objectStore(STORE_CLASSES).add(record);
+  await wrapTransaction(tx);
+  return record;
+}
+
+export async function updateClassSession(cls: ClassSession): Promise<ClassSession> {
+  const name = cls.name.trim();
+  if (!name) {
+    throw new Error("Class name is required");
+  }
+  const entryTime = isValidHHMM(cls.entryTime) ? cls.entryTime : "09:00";
+  const closingTime = isValidHHMM(cls.closingTime) ? cls.closingTime : "09:15";
+  if (closingTime < entryTime) {
+    throw new Error("Closing cutoff must be at or after entry time");
+  }
+  const clean: ClassSession = {
+    ...cls,
+    name: name.slice(0, 80),
+    code: cls.code.trim().slice(0, 24),
+    department: cls.department.trim().slice(0, 80),
+    section: cls.section.trim().slice(0, 24),
+    room: cls.room.trim().slice(0, 40),
+    entryTime,
+    closingTime,
+  };
+  const db = await openDb();
+  const tx = db.transaction(STORE_CLASSES, "readwrite");
+  tx.objectStore(STORE_CLASSES).put(clean);
+  await wrapTransaction(tx);
+  return clean;
+}
+
+export async function deleteClassSession(classId: string): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction([STORE_CLASSES, STORE_STUDENTS], "readwrite");
+  tx.objectStore(STORE_CLASSES).delete(classId);
+  const studentStore = tx.objectStore(STORE_STUDENTS);
+  const allStudents = await wrapRequest<Student[]>(studentStore.getAll());
+  for (const s of allStudents) {
+    if (Array.isArray(s.classIds) && s.classIds.includes(classId)) {
+      studentStore.put({ ...s, classIds: s.classIds.filter((id) => id !== classId) });
+    }
+  }
+  await wrapTransaction(tx);
+}
+
+// =====================================
+// STUDENTS
+// =====================================
+
 export async function getAllStudents(): Promise<Student[]> {
   const db = await openDb();
   const tx = db.transaction(STORE_STUDENTS, "readonly");
   const rows = await wrapRequest<Student[]>(tx.objectStore(STORE_STUDENTS).getAll());
-  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return rows
+    .map((s) => ({ ...s, classIds: Array.isArray(s.classIds) ? s.classIds : [] }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function addStudent(
@@ -96,7 +254,7 @@ export async function addStudent(
   const cleanRoll = input.roll.trim();
 
   if (!cleanName || !cleanReg || !cleanRoll) {
-    throw new Error("Name, registration number, and roll number are required.");
+    throw new Error("Name, registration number, and roll number are required");
   }
 
   const record: Student = {
@@ -108,6 +266,7 @@ export async function addStudent(
     section: input.section.trim().slice(0, 32),
     batch: input.batch.trim().slice(0, 32),
     roll: cleanRoll.slice(0, 48),
+    classIds: Array.isArray(input.classIds) ? Array.from(new Set(input.classIds)) : [],
     createdAt: new Date().toISOString(),
     isSample: Boolean(input.isSample),
   };
@@ -119,7 +278,7 @@ export async function addStudent(
   } catch (err) {
     const name = err instanceof DOMException ? err.name : "";
     if (name === "ConstraintError") {
-      throw new Error("Registration number already exists.");
+      throw new Error("Registration number already exists");
     }
     throw err;
   }
@@ -138,9 +297,10 @@ export async function updateStudent(student: Student): Promise<Student> {
     section: student.section.trim().slice(0, 32),
     batch: student.batch.trim().slice(0, 32),
     roll: student.roll.trim().slice(0, 48),
+    classIds: Array.isArray(student.classIds) ? Array.from(new Set(student.classIds)) : [],
   };
   if (!clean.name || !clean.registration || !clean.roll) {
-    throw new Error("Name, registration number, and roll number are required.");
+    throw new Error("Name, registration number, and roll number are required");
   }
   const tx = db.transaction(STORE_STUDENTS, "readwrite");
   try {
@@ -149,7 +309,7 @@ export async function updateStudent(student: Student): Promise<Student> {
   } catch (err) {
     const name = err instanceof DOMException ? err.name : "";
     if (name === "ConstraintError") {
-      throw new Error("Registration number already exists.");
+      throw new Error("Registration number already exists");
     }
     throw err;
   }
@@ -168,6 +328,10 @@ export async function deleteStudent(studentId: string): Promise<void> {
   }
   await wrapTransaction(tx);
 }
+
+// =====================================
+// FACE SAMPLES
+// =====================================
 
 export async function getAllFaceSamples(): Promise<FaceSample[]> {
   const db = await openDb();
@@ -237,22 +401,26 @@ export async function clearStudentFaceSamples(studentId: string): Promise<void> 
   await wrapTransaction(tx);
 }
 
-function dmyToSortKey(dateDMY: string, timeHMS: string): string {
-  const parts = dateDMY.split("-");
-  const isoDate = parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : dateDMY;
-  return `${isoDate}T${timeHMS}`;
-}
+// =====================================
+// ATTENDANCE
+// =====================================
 
 export async function getAllAttendance(): Promise<AttendanceRecord[]> {
   const db = await openDb();
   const tx = db.transaction(STORE_ATTENDANCE, "readonly");
   const rows = await wrapRequest<AttendanceRecord[]>(tx.objectStore(STORE_ATTENDANCE).getAll());
-  return rows.sort((a, b) => {
-    const ka = dmyToSortKey(a.attendanceDate, a.attendanceTime);
-    const kb = dmyToSortKey(b.attendanceDate, b.attendanceTime);
-    if (ka !== kb) return kb.localeCompare(ka);
-    return b.createdAt - a.createdAt;
-  });
+  return rows
+    .map((r) => ({
+      ...r,
+      classId: r.classId || GENERAL_CLASS_ID,
+      className: r.className || GENERAL_CLASS_NAME,
+    }))
+    .sort((a, b) => {
+      const ka = dmyToSortKey(a.attendanceDate, a.attendanceTime);
+      const kb = dmyToSortKey(b.attendanceDate, b.attendanceTime);
+      if (ka !== kb) return kb.localeCompare(ka);
+      return b.createdAt - a.createdAt;
+    });
 }
 
 export interface MarkAttendanceResult {
@@ -260,16 +428,16 @@ export interface MarkAttendanceResult {
   record: AttendanceRecord;
 }
 
-/**
- * Mirrors Python database.py duplicate prevention:
- * Only one attendance record per (studentName, attendanceDate).
- */
 export async function markAttendance(input: {
   studentId?: string;
   studentName: string;
+  classId?: string;
+  className?: string;
   status: AttendanceStatus;
   date?: string;
   time?: string;
+  scheduledEntryTime?: string;
+  closingTime?: string;
   confidence?: number;
   source: "webcam" | "photo" | "manual" | "sample";
   isSample?: boolean;
@@ -278,12 +446,17 @@ export async function markAttendance(input: {
   const attendanceDate = input.date ?? formatDateDMY();
   const attendanceTime = input.time ?? formatTimeHMS();
   const studentName = input.studentName.trim().slice(0, 120);
+  const classId = (input.classId || GENERAL_CLASS_ID).slice(0, 80);
+  const className = (input.className || GENERAL_CLASS_NAME).slice(0, 80);
+  const deltaMinutes = input.scheduledEntryTime
+    ? computeEntryDeltaMinutes(attendanceTime, input.scheduledEntryTime)
+    : undefined;
 
   const tx = db.transaction(STORE_ATTENDANCE, "readwrite");
   const store = tx.objectStore(STORE_ATTENDANCE);
-  const idx = store.index("studentName_date");
+  const idx = store.index("student_date_class");
   const existing = await wrapRequest<AttendanceRecord | undefined>(
-    idx.get([studentName, attendanceDate])
+    idx.get([studentName, attendanceDate, classId])
   );
 
   if (existing) {
@@ -295,8 +468,13 @@ export async function markAttendance(input: {
     id: createId(),
     studentId: input.studentId,
     studentName,
+    classId,
+    className,
     attendanceDate,
     attendanceTime,
+    scheduledEntryTime: input.scheduledEntryTime,
+    closingTime: input.closingTime,
+    deltaMinutes,
     status: input.status,
     confidence: input.confidence,
     source: input.source,
@@ -317,22 +495,32 @@ export async function deleteAttendanceRecord(id: string): Promise<void> {
 
 export async function clearAllData(): Promise<void> {
   const db = await openDb();
-  const tx = db.transaction([STORE_STUDENTS, STORE_SAMPLES, STORE_ATTENDANCE], "readwrite");
+  const tx = db.transaction(
+    [STORE_CLASSES, STORE_STUDENTS, STORE_SAMPLES, STORE_ATTENDANCE],
+    "readwrite"
+  );
+  tx.objectStore(STORE_CLASSES).clear();
   tx.objectStore(STORE_STUDENTS).clear();
   tx.objectStore(STORE_SAMPLES).clear();
   tx.objectStore(STORE_ATTENDANCE).clear();
   await wrapTransaction(tx);
 }
 
+// =====================================
+// BACKUP & RESTORE (v1 & v2 compatible)
+// =====================================
+
 export async function exportBackup(): Promise<BackupPayload> {
-  const [students, faceSamples, attendance] = await Promise.all([
+  const [classes, students, faceSamples, attendance] = await Promise.all([
+    getAllClasses(),
     getAllStudents(),
     getAllFaceSamples(),
     getAllAttendance(),
   ]);
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     exportedAt: new Date().toISOString(),
+    classes,
     students,
     faceSamples,
     attendance,
@@ -352,35 +540,60 @@ function isValidDescriptor(v: unknown): v is number[] {
 }
 
 export async function importBackup(rawJson: string): Promise<{
+  classes: number;
   students: number;
   faceSamples: number;
   attendance: number;
 }> {
   if (rawJson.length > MAX_IMPORT_BYTES) {
-    throw new Error("Backup file exceeds the 25 MB limit.");
+    throw new Error("Backup file exceeds the 25 MB limit");
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
   } catch {
-    throw new Error("Invalid JSON backup file.");
+    throw new Error("Invalid JSON backup file");
   }
 
-  if (!isRecordObject(parsed) || parsed.schemaVersion !== 1) {
-    throw new Error("Unsupported backup format or schema version.");
+  if (
+    !isRecordObject(parsed) ||
+    (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2)
+  ) {
+    throw new Error("Unsupported backup format or schema version");
   }
 
+  const rawClasses = Array.isArray(parsed.classes) ? parsed.classes : [];
   const rawStudents = Array.isArray(parsed.students) ? parsed.students : [];
   const rawSamples = Array.isArray(parsed.faceSamples) ? parsed.faceSamples : [];
   const rawAttendance = Array.isArray(parsed.attendance) ? parsed.attendance : [];
 
   if (
+    rawClasses.length > MAX_IMPORT_CLASSES ||
     rawStudents.length > MAX_IMPORT_STUDENTS ||
     rawSamples.length > MAX_IMPORT_SAMPLES ||
     rawAttendance.length > MAX_IMPORT_ATTENDANCE
   ) {
-    throw new Error("Backup exceeds maximum allowed record limits.");
+    throw new Error("Backup exceeds maximum allowed record limits");
+  }
+
+  const validClasses: ClassSession[] = [];
+  for (const item of rawClasses) {
+    if (!isRecordObject(item)) continue;
+    if (typeof item.id !== "string" || typeof item.name !== "string") continue;
+    validClasses.push({
+      id: item.id.slice(0, 80),
+      name: item.name.trim().slice(0, 80),
+      code: typeof item.code === "string" ? item.code.slice(0, 24) : "",
+      department: typeof item.department === "string" ? item.department.slice(0, 80) : "",
+      section: typeof item.section === "string" ? item.section.slice(0, 24) : "",
+      room: typeof item.room === "string" ? item.room.slice(0, 40) : "",
+      entryTime: isValidHHMM(item.entryTime) ? item.entryTime : "09:00",
+      closingTime: isValidHHMM(item.closingTime) ? item.closingTime : "09:15",
+      createdAt:
+        typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
+      isSample: Boolean(item.isSample),
+    });
   }
 
   const validStudents: Student[] = [];
@@ -403,6 +616,9 @@ export async function importBackup(rawJson: string): Promise<{
       section: typeof item.section === "string" ? item.section.slice(0, 32) : "",
       batch: typeof item.batch === "string" ? item.batch.slice(0, 32) : "",
       roll: item.roll.trim().slice(0, 48),
+      classIds: Array.isArray(item.classIds)
+        ? item.classIds.filter((x): x is string => typeof x === "string").slice(0, 100)
+        : [],
       createdAt:
         typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
       isSample: Boolean(item.isSample),
@@ -420,7 +636,10 @@ export async function importBackup(rawJson: string): Promise<{
     ) {
       continue;
     }
-    if (!item.thumbnail.startsWith("data:image/jpeg;base64,") && !item.thumbnail.startsWith("data:image/png;base64,")) {
+    if (
+      !item.thumbnail.startsWith("data:image/jpeg;base64,") &&
+      !item.thumbnail.startsWith("data:image/png;base64,")
+    ) {
       continue;
     }
     validSamples.push({
@@ -450,8 +669,24 @@ export async function importBackup(rawJson: string): Promise<{
       id: item.id.slice(0, 80),
       studentId: typeof item.studentId === "string" ? item.studentId.slice(0, 80) : undefined,
       studentName: item.studentName.trim().slice(0, 120),
+      classId:
+        typeof item.classId === "string" && item.classId
+          ? item.classId.slice(0, 80)
+          : GENERAL_CLASS_ID,
+      className:
+        typeof item.className === "string" && item.className
+          ? item.className.slice(0, 80)
+          : GENERAL_CLASS_NAME,
       attendanceDate: item.attendanceDate.slice(0, 16),
       attendanceTime: item.attendanceTime.slice(0, 16),
+      scheduledEntryTime: isValidHHMM(item.scheduledEntryTime)
+        ? item.scheduledEntryTime
+        : undefined,
+      closingTime: isValidHHMM(item.closingTime) ? item.closingTime : undefined,
+      deltaMinutes:
+        typeof item.deltaMinutes === "number" && Number.isFinite(item.deltaMinutes)
+          ? item.deltaMinutes
+          : undefined,
       status: item.status,
       confidence:
         typeof item.confidence === "number" && Number.isFinite(item.confidence)
@@ -473,10 +708,18 @@ export async function importBackup(rawJson: string): Promise<{
   }
 
   const db = await openDb();
-  const tx = db.transaction([STORE_STUDENTS, STORE_SAMPLES, STORE_ATTENDANCE], "readwrite");
+  const tx = db.transaction(
+    [STORE_CLASSES, STORE_STUDENTS, STORE_SAMPLES, STORE_ATTENDANCE],
+    "readwrite"
+  );
+  const classStore = tx.objectStore(STORE_CLASSES);
   const studentStore = tx.objectStore(STORE_STUDENTS);
   const sampleStore = tx.objectStore(STORE_SAMPLES);
   const attStore = tx.objectStore(STORE_ATTENDANCE);
+
+  for (const c of validClasses) {
+    classStore.put(c);
+  }
 
   const existingStudents = await wrapRequest<Student[]>(studentStore.getAll());
   const regToId = new Map<string, string>(
@@ -488,7 +731,6 @@ export async function importBackup(rawJson: string): Promise<{
   for (const s of validStudents) {
     const existingIdByReg = regToId.get(s.registration);
     if (existingIdByReg && existingIdByReg !== s.id) {
-      // Preserve existing unique registration primary key to prevent ConstraintError
       importedIdToCanonical.set(s.id, existingIdByReg);
       studentStore.put({ ...s, id: existingIdByReg });
     } else {
@@ -506,12 +748,12 @@ export async function importBackup(rawJson: string): Promise<{
 
   const existingAtt = await wrapRequest<AttendanceRecord[]>(attStore.getAll());
   const existingAttKeys = new Set(
-    existingAtt.map((a) => `${a.studentName}\0${a.attendanceDate}`)
+    existingAtt.map((a) => `${a.studentName}\0${a.attendanceDate}\0${a.classId || GENERAL_CLASS_ID}`)
   );
   let attendanceImported = 0;
 
   for (const a of validAttendance) {
-    const key = `${a.studentName}\0${a.attendanceDate}`;
+    const key = `${a.studentName}\0${a.attendanceDate}\0${a.classId}`;
     if (existingAttKeys.has(key)) continue;
     existingAttKeys.add(key);
     const mappedStudentId = a.studentId
@@ -523,17 +765,64 @@ export async function importBackup(rawJson: string): Promise<{
   await wrapTransaction(tx);
 
   return {
+    classes: validClasses.length,
     students: studentsImported,
     faceSamples: validSamples.length,
     attendance: attendanceImported,
   };
 }
 
-/**
- * Seeds clearly tagged sample students and 7 days of attendance records so visitors
- * can inspect analytics, filtering, and CSV export before enrolling real faces.
- */
-export async function loadSampleCohort(): Promise<void> {
+// =====================================
+// SAMPLE COHORT (Classes + Students + Entry Times)
+// =====================================
+
+export async function loadSampleCohort(): Promise<{ firstClassId: string }> {
+  const sampleClasses: Array<Omit<ClassSession, "id" | "createdAt">> = [
+    {
+      name: "AI & ML",
+      code: "CS301",
+      department: "Computer Science",
+      section: "A",
+      room: "Lab 204",
+      entryTime: "09:00",
+      closingTime: "09:15",
+      isSample: true,
+    },
+    {
+      name: "Data Structures",
+      code: "CS204",
+      department: "Computer Science",
+      section: "A",
+      room: "Room 308",
+      entryTime: "10:15",
+      closingTime: "10:30",
+      isSample: true,
+    },
+    {
+      name: "Embedded Systems",
+      code: "EC212",
+      department: "Electronics",
+      section: "B",
+      room: "Lab 112",
+      entryTime: "11:30",
+      closingTime: "11:45",
+      isSample: true,
+    },
+  ];
+
+  const existingClasses = await getAllClasses();
+  const classByCode = new Map(existingClasses.map((c) => [c.code, c]));
+  for (const sc of sampleClasses) {
+    if (!classByCode.has(sc.code)) {
+      const created = await addClassSession(sc);
+      classByCode.set(created.code, created);
+    }
+  }
+
+  const aiClass = classByCode.get("CS301")!;
+  const dsClass = classByCode.get("CS204")!;
+  const ecClass = classByCode.get("EC212")!;
+
   const sampleStudents: Array<Omit<Student, "id" | "createdAt">> = [
     {
       name: "Aarav Sharma",
@@ -543,6 +832,7 @@ export async function loadSampleCohort(): Promise<void> {
       section: "A",
       batch: "2024-28",
       roll: "01",
+      classIds: [aiClass.id, dsClass.id],
       isSample: true,
     },
     {
@@ -553,6 +843,7 @@ export async function loadSampleCohort(): Promise<void> {
       section: "A",
       batch: "2024-28",
       roll: "02",
+      classIds: [aiClass.id, dsClass.id],
       isSample: true,
     },
     {
@@ -563,6 +854,7 @@ export async function loadSampleCohort(): Promise<void> {
       section: "A",
       batch: "2024-28",
       roll: "03",
+      classIds: [aiClass.id, dsClass.id],
       isSample: true,
     },
     {
@@ -570,9 +862,10 @@ export async function loadSampleCohort(): Promise<void> {
       registration: "DEMO-CSE-2026-004",
       department: "Computer Science",
       branch: "Data Science",
-      section: "B",
+      section: "A",
       batch: "2024-28",
       roll: "14",
+      classIds: [aiClass.id, ecClass.id],
       isSample: true,
     },
     {
@@ -583,6 +876,7 @@ export async function loadSampleCohort(): Promise<void> {
       section: "B",
       batch: "2024-28",
       roll: "18",
+      classIds: [dsClass.id, ecClass.id],
       isSample: true,
     },
     {
@@ -590,112 +884,149 @@ export async function loadSampleCohort(): Promise<void> {
       registration: "DEMO-ECE-2026-006",
       department: "Electronics",
       branch: "Embedded Systems",
-      section: "A",
+      section: "B",
       batch: "2024-28",
       roll: "09",
+      classIds: [ecClass.id],
       isSample: true,
     },
   ];
 
-  const existing = await getAllStudents();
-  const existingReg = new Set(existing.map((s) => s.registration));
-  const studentMap = new Map<string, Student>();
-
-  for (const s of existing) {
-    studentMap.set(s.registration, s);
-  }
+  const existingStudents = await getAllStudents();
+  const studentMap = new Map(existingStudents.map((s) => [s.registration, s]));
 
   for (const sample of sampleStudents) {
-    if (!existingReg.has(sample.registration)) {
+    if (!studentMap.has(sample.registration)) {
       const created = await addStudent(sample);
       studentMap.set(created.registration, created);
+    } else {
+      const existing = studentMap.get(sample.registration)!;
+      if (existing.isSample && (!existing.classIds || existing.classIds.length === 0)) {
+        const updated = await updateStudent({ ...existing, classIds: sample.classIds });
+        studentMap.set(updated.registration, updated);
+      }
     }
   }
 
   const dates = getLastNDatesDMY(7);
-  // Deterministic weekly attendance pattern so the chart looks grounded and clear
-  const pattern: Array<Array<{ reg: string; time: string; status: AttendanceStatus }>> = [
+  const aiSchedule: Array<Array<{ reg: string; time: string; status: AttendanceStatus }>> = [
     [
-      { reg: "DEMO-CSE-2026-001", time: "09:12:04", status: "Present" },
-      { reg: "DEMO-CSE-2026-002", time: "09:18:32", status: "Present" },
-      { reg: "DEMO-CSE-2026-003", time: "09:24:11", status: "Present" },
-      { reg: "DEMO-CSE-2026-004", time: "09:41:19", status: "Late" },
-      { reg: "DEMO-CSE-2026-006", time: "09:07:50", status: "Present" },
+      { reg: "DEMO-CSE-2026-001", time: "08:57:14", status: "Present" },
+      { reg: "DEMO-CSE-2026-002", time: "09:04:32", status: "Present" },
+      { reg: "DEMO-CSE-2026-003", time: "09:11:18", status: "Present" },
+      { reg: "DEMO-CSE-2026-004", time: "09:24:19", status: "Late" },
     ],
     [
-      { reg: "DEMO-CSE-2026-001", time: "09:09:42", status: "Present" },
-      { reg: "DEMO-CSE-2026-002", time: "09:14:27", status: "Present" },
-      { reg: "DEMO-CSE-2026-004", time: "09:21:08", status: "Present" },
-      { reg: "DEMO-CSE-2026-005", time: "09:38:44", status: "Late" },
+      { reg: "DEMO-CSE-2026-001", time: "08:59:42", status: "Present" },
+      { reg: "DEMO-CSE-2026-002", time: "09:06:27", status: "Present" },
+      { reg: "DEMO-CSE-2026-004", time: "09:12:08", status: "Present" },
     ],
     [
-      { reg: "DEMO-CSE-2026-001", time: "09:15:18", status: "Present" },
-      { reg: "DEMO-CSE-2026-002", time: "09:19:03", status: "Present" },
-      { reg: "DEMO-CSE-2026-003", time: "09:22:55", status: "Present" },
-      { reg: "DEMO-CSE-2026-004", time: "09:26:40", status: "Present" },
-      { reg: "DEMO-CSE-2026-005", time: "09:29:12", status: "Present" },
-      { reg: "DEMO-CSE-2026-006", time: "09:47:02", status: "Late" },
+      { reg: "DEMO-CSE-2026-001", time: "09:02:18", status: "Present" },
+      { reg: "DEMO-CSE-2026-002", time: "09:05:03", status: "Present" },
+      { reg: "DEMO-CSE-2026-003", time: "09:09:55", status: "Present" },
+      { reg: "DEMO-CSE-2026-004", time: "09:14:40", status: "Present" },
     ],
     [
-      { reg: "DEMO-CSE-2026-001", time: "09:11:30", status: "Present" },
-      { reg: "DEMO-CSE-2026-003", time: "09:35:21", status: "Late" },
-      { reg: "DEMO-CSE-2026-004", time: "09:17:49", status: "Present" },
-      { reg: "DEMO-CSE-2026-005", time: "09:20:09", status: "Present" },
-      { reg: "DEMO-CSE-2026-006", time: "09:08:15", status: "Present" },
+      { reg: "DEMO-CSE-2026-001", time: "08:56:30", status: "Present" },
+      { reg: "DEMO-CSE-2026-003", time: "09:21:21", status: "Late" },
+      { reg: "DEMO-CSE-2026-004", time: "09:08:49", status: "Present" },
     ],
     [
-      { reg: "DEMO-CSE-2026-001", time: "09:13:26", status: "Present" },
-      { reg: "DEMO-CSE-2026-002", time: "09:16:08", status: "Present" },
-      { reg: "DEMO-CSE-2026-003", time: "09:28:19", status: "Present" },
-      { reg: "DEMO-CSE-2026-005", time: "09:44:52", status: "Late" },
-      { reg: "DEMO-CSE-2026-006", time: "09:25:34", status: "Present" },
+      { reg: "DEMO-CSE-2026-001", time: "09:01:26", status: "Present" },
+      { reg: "DEMO-CSE-2026-002", time: "09:07:08", status: "Present" },
+      { reg: "DEMO-CSE-2026-003", time: "09:13:19", status: "Present" },
     ],
     [
-      { reg: "DEMO-CSE-2026-002", time: "09:10:05", status: "Present" },
-      { reg: "DEMO-CSE-2026-003", time: "09:19:48", status: "Present" },
-      { reg: "DEMO-CSE-2026-004", time: "09:23:17", status: "Present" },
-      { reg: "DEMO-CSE-2026-006", time: "09:42:03", status: "Late" },
+      { reg: "DEMO-CSE-2026-002", time: "09:03:05", status: "Present" },
+      { reg: "DEMO-CSE-2026-003", time: "09:10:48", status: "Present" },
+      { reg: "DEMO-CSE-2026-004", time: "09:22:17", status: "Late" },
     ],
     [
-      { reg: "DEMO-CSE-2026-001", time: "09:14:22", status: "Present" },
-      { reg: "DEMO-CSE-2026-002", time: "09:17:40", status: "Present" },
-      { reg: "DEMO-CSE-2026-003", time: "09:26:05", status: "Present" },
-      { reg: "DEMO-CSE-2026-004", time: "09:43:11", status: "Late" },
+      { reg: "DEMO-CSE-2026-001", time: "08:58:22", status: "Present" },
+      { reg: "DEMO-CSE-2026-002", time: "09:04:40", status: "Present" },
+      { reg: "DEMO-CSE-2026-003", time: "09:12:05", status: "Present" },
+      { reg: "DEMO-CSE-2026-004", time: "09:23:11", status: "Late" },
     ],
   ];
 
+  const todayDMY = dates[dates.length - 1];
   for (let i = 0; i < dates.length; i++) {
     const dayDate = dates[i];
-    const entries = pattern[i] ?? [];
-    for (const entry of entries) {
+    for (const entry of aiSchedule[i] ?? []) {
       const student = studentMap.get(entry.reg);
       if (!student) continue;
       await markAttendance({
         studentId: student.id,
         studentName: student.name,
+        classId: aiClass.id,
+        className: `${aiClass.name} (${aiClass.section})`,
         date: dayDate,
         time: entry.time,
+        scheduledEntryTime: aiClass.entryTime,
+        closingTime: aiClass.closingTime,
         status: entry.status,
         source: "sample",
         isSample: true,
       });
     }
   }
+
+  // Add today's entries for Data Structures and Embedded Systems so class-wise switching is immediately rich
+  const extraToday: Array<{
+    cls: ClassSession;
+    reg: string;
+    time: string;
+    status: AttendanceStatus;
+  }> = [
+    { cls: dsClass, reg: "DEMO-CSE-2026-001", time: "10:14:08", status: "Present" },
+    { cls: dsClass, reg: "DEMO-CSE-2026-002", time: "10:19:45", status: "Present" },
+    { cls: dsClass, reg: "DEMO-CSE-2026-005", time: "10:37:12", status: "Late" },
+    { cls: ecClass, reg: "DEMO-CSE-2026-004", time: "11:28:51", status: "Present" },
+    { cls: ecClass, reg: "DEMO-ECE-2026-006", time: "11:36:19", status: "Present" },
+  ];
+
+  for (const item of extraToday) {
+    const student = studentMap.get(item.reg);
+    if (!student) continue;
+    await markAttendance({
+      studentId: student.id,
+      studentName: student.name,
+      classId: item.cls.id,
+      className: `${item.cls.name} (${item.cls.section})`,
+      date: todayDMY,
+      time: item.time,
+      scheduledEntryTime: item.cls.entryTime,
+      closingTime: item.cls.closingTime,
+      status: item.status,
+      source: "sample",
+      isSample: true,
+    });
+  }
+
+  return { firstClassId: aiClass.id };
 }
 
 export async function clearSampleCohort(): Promise<void> {
-  const [students, attendance] = await Promise.all([
+  const [classes, students, attendance] = await Promise.all([
+    getAllClasses(),
     getAllStudents(),
     getAllAttendance(),
   ]);
+  const sampleClassIds = new Set(classes.filter((c) => c.isSample).map((c) => c.id));
   const sampleStudentIds = new Set(students.filter((s) => s.isSample).map((s) => s.id));
 
   const db = await openDb();
-  const tx = db.transaction([STORE_STUDENTS, STORE_SAMPLES, STORE_ATTENDANCE], "readwrite");
+  const tx = db.transaction(
+    [STORE_CLASSES, STORE_STUDENTS, STORE_SAMPLES, STORE_ATTENDANCE],
+    "readwrite"
+  );
+  const classStore = tx.objectStore(STORE_CLASSES);
   const studentStore = tx.objectStore(STORE_STUDENTS);
   const sampleStore = tx.objectStore(STORE_SAMPLES);
   const attStore = tx.objectStore(STORE_ATTENDANCE);
 
+  for (const id of sampleClassIds) classStore.delete(id);
   for (const id of sampleStudentIds) {
     studentStore.delete(id);
     const keys = await wrapRequest<IDBValidKey[]>(
@@ -704,7 +1035,11 @@ export async function clearSampleCohort(): Promise<void> {
     for (const k of keys) sampleStore.delete(k);
   }
   for (const rec of attendance) {
-    if (rec.isSample || (rec.studentId && sampleStudentIds.has(rec.studentId))) {
+    if (
+      rec.isSample ||
+      (rec.studentId && sampleStudentIds.has(rec.studentId)) ||
+      sampleClassIds.has(rec.classId)
+    ) {
       attStore.delete(rec.id);
     }
   }
