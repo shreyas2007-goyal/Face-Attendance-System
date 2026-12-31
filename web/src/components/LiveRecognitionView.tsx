@@ -58,6 +58,8 @@ interface LiveRecognitionViewProps {
     studentName: string;
     classId: string;
     className: string;
+    teacherId?: string;
+    teacherName?: string;
     scheduledEntryTime: string;
     closingTime: string;
     status: "Present" | "Late";
@@ -167,6 +169,8 @@ export function LiveRecognitionView({
   const classCtxRef = useRef({
     id: activeClassId,
     name: activeClassName,
+    teacherId: activeClass?.teacherId,
+    teacherName: activeClass?.teacherName,
     entryTime: scheduledEntryTime,
     closingTime,
   });
@@ -182,10 +186,19 @@ export function LiveRecognitionView({
     classCtxRef.current = {
       id: activeClassId,
       name: activeClassName,
+      teacherId: activeClass?.teacherId,
+      teacherName: activeClass?.teacherName,
       entryTime: scheduledEntryTime,
       closingTime,
     };
-  }, [activeClassId, activeClassName, scheduledEntryTime, closingTime]);
+  }, [
+    activeClassId,
+    activeClassName,
+    activeClass?.teacherId,
+    activeClass?.teacherName,
+    scheduledEntryTime,
+    closingTime,
+  ]);
   useEffect(() => {
     projectorRef.current = projectorMode;
   }, [projectorMode]);
@@ -310,6 +323,8 @@ export function LiveRecognitionView({
             studentName: match.student.name,
             classId: cls.id,
             className: cls.name,
+            teacherId: cls.teacherId,
+            teacherName: cls.teacherName,
             scheduledEntryTime: cls.entryTime,
             closingTime: cls.closingTime,
             status: liveWin.status,

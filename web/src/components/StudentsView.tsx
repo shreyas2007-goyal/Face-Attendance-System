@@ -28,7 +28,9 @@ interface StudentsViewProps {
   detector: DetectorBackend;
   tinyInputSize: TinyInputSize;
   captureTarget: 10 | 25 | 50;
-  onAddStudent: (input: Omit<Student, "id" | "createdAt">) => Promise<Student>;
+  onAddStudent: (
+    input: Omit<Student, "id" | "createdAt" | "registeredByName" | "registeredByRole">
+  ) => Promise<Student>;
   onUpdateStudent: (student: Student) => Promise<void>;
   onDeleteStudent: (id: string) => Promise<void>;
   onSaveFaceSamples: (

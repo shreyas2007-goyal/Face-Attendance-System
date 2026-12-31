@@ -26,6 +26,10 @@ interface ClassesViewProps {
   students: Student[];
   attendance: AttendanceRecord[];
   activeClassId: string;
+  defaultTeacherId: string;
+  defaultTeacherName: string;
+  defaultEntryTime?: string;
+  defaultClosingTime?: string;
   timeZone: string;
   timeFormat: TimeFormat;
   onAddClass: (input: Omit<ClassSession, "id" | "createdAt">) => Promise<ClassSession>;
@@ -57,6 +61,10 @@ export function ClassesView({
   students,
   attendance,
   activeClassId,
+  defaultTeacherId,
+  defaultTeacherName,
+  defaultEntryTime = "09:00",
+  defaultClosingTime = "09:15",
   timeZone,
   timeFormat,
   onAddClass,
@@ -65,7 +73,11 @@ export function ClassesView({
   onSelectClassForScan,
   onToast,
 }: ClassesViewProps) {
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [form, setForm] = useState({
+    ...EMPTY_FORM,
+    entryTime: defaultEntryTime,
+    closingTime: defaultClosingTime,
+  });
   const [editing, setEditing] = useState<ClassSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -115,10 +127,18 @@ export function ClassesView({
         onToast(`Updated ${form.name.trim()}`, "success");
         setEditing(null);
       } else {
-        const created = await onAddClass(form);
+        const created = await onAddClass({
+          ...form,
+          teacherId: defaultTeacherId,
+          teacherName: defaultTeacherName,
+        });
         onToast(`Created ${created.name}`, "success");
       }
-      setForm(EMPTY_FORM);
+      setForm({
+        ...EMPTY_FORM,
+        entryTime: defaultEntryTime,
+        closingTime: defaultClosingTime,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save class");
     } finally {

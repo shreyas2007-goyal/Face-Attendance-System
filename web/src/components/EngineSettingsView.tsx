@@ -27,8 +27,8 @@ interface EngineSettingsViewProps {
   hasSampleData: boolean;
   onUpdateSettings: (patch: Partial<RecognitionSettings>) => void;
   onImportBackup: (rawJson: string) => Promise<void>;
-  onLoadSample: () => Promise<void>;
-  onClearSample: () => Promise<void>;
+  onLoadSample?: () => Promise<void>;
+  onClearSample?: () => Promise<void>;
   onResetAll: () => Promise<void>;
   onToast: (message: string, kind: "success" | "error" | "info") => void;
 }
@@ -44,7 +44,7 @@ const ARCHITECTURE_MAP = [
   {
     pyFile: "main.py",
     pyRole: "Tkinter dashboard, dark/light theme, live clock, KPI cards",
-    webRole: "AppShell + OverviewView with class filters & Recharts trend",
+    webRole: "RoleShell + Admin/Teacher/Student portals with Recharts trend",
   },
   {
     pyFile: "database.py",
@@ -497,7 +497,7 @@ export function EngineSettingsView({
                 <span>Import JSON</span>
               </button>
 
-              {hasSampleData ? (
+              {hasSampleData && onClearSample ? (
                 <button
                   type="button"
                   onClick={() => void onClearSample()}
@@ -505,7 +505,7 @@ export function EngineSettingsView({
                 >
                   Remove sample cohort
                 </button>
-              ) : (
+              ) : onLoadSample ? (
                 <button
                   type="button"
                   onClick={() => void onLoadSample()}
@@ -513,7 +513,7 @@ export function EngineSettingsView({
                 >
                   Load sample cohort
                 </button>
-              )}
+              ) : null}
             </div>
 
             <div className="pt-4 hairline-t flex items-center justify-between gap-3">

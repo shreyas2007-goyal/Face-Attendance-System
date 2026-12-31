@@ -48,9 +48,9 @@ interface OverviewViewProps {
   timeFormat: TimeFormat;
   onNavigate: (tab: AppTab) => void;
   onSelectClassForScan: (classId: string) => void;
-  onLoadSample: () => Promise<void>;
-  onClearSample: () => Promise<void>;
-  isBusy: boolean;
+  onLoadSample?: () => Promise<void>;
+  onClearSample?: () => Promise<void>;
+  isBusy?: boolean;
 }
 
 export function OverviewView({
@@ -273,23 +273,33 @@ export function OverviewView({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => onLoadSample()}
-              className="text-[13px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer disabled:opacity-50"
-            >
-              Load sample cohort
-            </button>
+          {onLoadSample ? (
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void onLoadSample()}
+                className="text-[13px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                Load sample cohort
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate("students")}
+                className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
+              >
+                Register student
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
               onClick={() => onNavigate("students")}
-              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
+              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] cursor-pointer shrink-0"
             >
               Register student
             </button>
-          </div>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -325,11 +335,11 @@ export function OverviewView({
             </div>
           ) : <div />}
 
-          {stats.hasSample ? (
+          {stats.hasSample && onClearSample ? (
             <button
               type="button"
               disabled={isBusy}
-              onClick={() => onClearSample()}
+              onClick={() => void onClearSample()}
               className="text-[12px] font-medium text-[var(--accent-ink)] hover:underline cursor-pointer disabled:opacity-50"
             >
               Remove sample data
