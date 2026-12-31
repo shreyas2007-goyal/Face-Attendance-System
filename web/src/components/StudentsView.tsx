@@ -27,7 +27,7 @@ interface StudentsViewProps {
   faceSamples: FaceSample[];
   detector: DetectorBackend;
   tinyInputSize: TinyInputSize;
-  captureTarget: 10 | 25 | 50;
+  captureTarget: 20 | 35 | 50;
   onAddStudent: (
     input: Omit<Student, "id" | "createdAt" | "registeredByName" | "registeredByRole">
   ) => Promise<Student>;

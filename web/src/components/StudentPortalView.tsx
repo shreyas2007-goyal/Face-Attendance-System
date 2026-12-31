@@ -52,7 +52,7 @@ interface StudentPortalViewProps {
   soundEnabled: boolean;
   timeZone: string;
   timeFormat: TimeFormat;
-  captureTarget: 10 | 25 | 50;
+  captureTarget: 20 | 35 | 50;
   onJoinClass: (studentId: string, classId: string) => Promise<void>;
   onMarkSelfAttendance: (input: {
     studentId: string;
@@ -532,7 +532,7 @@ export function StudentPortalView({
                   No face dataset yet
                 </div>
                 <p className="text-[13px] text-[var(--text-muted)]">
-                  Capture 10–50 multi-angle samples via webcam or upload clear front-facing photos
+                  Capture 20 multi-angle photos (recommended) via webcam or upload clear front-facing images
                 </p>
               </div>
             ) : (

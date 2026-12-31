@@ -25,7 +25,7 @@ import {
 interface FaceCaptureModalProps {
   student: Student;
   existingSamples: FaceSample[];
-  defaultTarget: 10 | 25 | 50;
+  defaultTarget: 20 | 35 | 50;
   detector: DetectorBackend;
   tinyInputSize: TinyInputSize;
   onSaveSamples: (
@@ -64,7 +64,7 @@ export function FaceCaptureModal({
   onToast,
 }: FaceCaptureModalProps) {
   const [sourceMode, setSourceMode] = useState<"webcam" | "upload">("webcam");
-  const [target, setTarget] = useState<10 | 25 | 50>(defaultTarget);
+  const [target, setTarget] = useState<20 | 35 | 50>(defaultTarget);
   const [drafts, setDrafts] = useState<DraftSample[]>([]);
   const [cameraActive, setCameraActive] = useState(false);
   const [capturing, setCapturing] = useState(false);
@@ -208,6 +208,12 @@ export function FaceCaptureModal({
         }
 
         const face = faces[0];
+        if (face.score < 0.55 || face.width < 80) {
+          setStatusMessage(
+            "Move slightly closer and keep your face steady for a sharper capture"
+          );
+          return;
+        }
         const thumbnail = cropFaceTo224DataUrl(video, face);
         if (!thumbnail) return;
 
@@ -415,7 +421,7 @@ export function FaceCaptureModal({
 
               <div className="flex items-center gap-1.5 text-[12px]">
                 <span className="text-[var(--text-muted)] mr-1">Target</span>
-                {([10, 25, 50] as const).map((val) => (
+                {([20, 35, 50] as const).map((val) => (
                   <button
                     key={val}
                     type="button"
@@ -586,7 +592,7 @@ export function FaceCaptureModal({
                 />
               </div>
               <p className="text-[12px] text-[var(--text-muted)]">
-                50 samples matches the full Python dataset size; 10–15 varied angles work well for quick testing.
+                20 multi-angle photos (4 per pose) are captured by default for higher accuracy; choose 50 to match the full Python dataset
               </p>
             </div>
 

@@ -158,7 +158,7 @@ export interface RecognitionSettings {
   soundEnabled: boolean;
   hideUnknownInProjector: boolean;
   kioskPinHash: string;
-  captureTarget: 10 | 25 | 50;
+  captureTarget: 20 | 35 | 50;
   theme: "dark" | "light";
 }
 

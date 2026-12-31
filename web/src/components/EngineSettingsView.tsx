@@ -262,15 +262,15 @@ export function EngineSettingsView({
                 value={settings.captureTarget}
                 onChange={(e) => {
                   const val = Number(e.target.value);
-                  if (val === 10 || val === 25 || val === 50) {
+                  if (val === 20 || val === 35 || val === 50) {
                     onUpdateSettings({ captureTarget: val });
                   }
                 }}
                 className="w-full h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] outline-none"
               >
-                <option value={10}>10 samples (fast)</option>
-                <option value={25}>25 samples (balanced)</option>
-                <option value={50}>50 samples (matches add_face.py)</option>
+                <option value={20}>20 photos (recommended · 4 per pose)</option>
+                <option value={35}>35 photos (high accuracy)</option>
+                <option value={50}>50 photos (matches add_face.py)</option>
               </select>
             </div>
 

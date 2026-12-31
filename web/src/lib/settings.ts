@@ -19,7 +19,7 @@ export const DEFAULT_SETTINGS: RecognitionSettings = {
   soundEnabled: true,
   hideUnknownInProjector: false,
   kioskPinHash: "",
-  captureTarget: 10,
+  captureTarget: 20,
   theme: "dark",
 };
 
@@ -69,9 +69,9 @@ export function loadSettings(): RecognitionSettings {
           ? parsed.kioskPinHash
           : "",
       captureTarget:
-        parsed.captureTarget === 25 || parsed.captureTarget === 50
+        parsed.captureTarget === 35 || parsed.captureTarget === 50
           ? parsed.captureTarget
-          : 10,
+          : 20,
       theme: parsed.theme === "light" ? "light" : "dark",
     };
   } catch {

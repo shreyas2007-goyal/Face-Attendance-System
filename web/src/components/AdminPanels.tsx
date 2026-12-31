@@ -724,8 +724,8 @@ export function AdminStudentDirectory({
                     No face dataset enrolled yet
                   </div>
                 ) : (
-                  <div className="grid grid-cols-6 gap-2">
-                    {activeSamples.slice(0, 12).map((smp) => (
+                  <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
+                    {activeSamples.slice(0, 20).map((smp) => (
                       <img
                         key={smp.id}
                         src={smp.thumbnail}
