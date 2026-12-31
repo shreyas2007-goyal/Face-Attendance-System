@@ -59,6 +59,7 @@ export function mapUserRow(row: Record<string, unknown>): SafeUser {
     linkedStudentId: row.linked_student_id ? String(row.linked_student_id) : undefined,
     defaultEntryTime: row.default_entry_time ? String(row.default_entry_time) : undefined,
     defaultClosingTime: row.default_closing_time ? String(row.default_closing_time) : undefined,
+    mustChangePassword: Boolean(row.must_change_password),
     createdAt:
       row.created_at instanceof Date
         ? row.created_at.toISOString()
@@ -103,7 +104,8 @@ export async function getServerSession(requiredRole?: UserRole): Promise<SafeUse
 
   const rows = await sql`
     SELECT u.id, u.username, u.role, u.display_name, u.department,
-           u.linked_student_id, u.default_entry_time, u.default_closing_time, u.created_at
+           u.linked_student_id, u.default_entry_time, u.default_closing_time,
+           u.must_change_password, u.created_at
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ${tokenHash}

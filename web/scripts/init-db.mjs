@@ -51,10 +51,16 @@ async function main() {
       linked_student_id TEXT REFERENCES students(id) ON DELETE CASCADE,
       default_entry_time TEXT,
       default_closing_time TEXT,
+      must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
       salt TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+  `;
+
+  await sql`
+    ALTER TABLE users
+    ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE
   `;
 
   await sql`

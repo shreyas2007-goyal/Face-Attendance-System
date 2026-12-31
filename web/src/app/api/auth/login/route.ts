@@ -47,9 +47,24 @@ export async function POST(req: NextRequest) {
     }
 
     const sql = getSql();
-    const rows = await sql`
+    let rows = await sql`
       SELECT * FROM users WHERE LOWER(username) = ${cleanUser} LIMIT 1
     `;
+
+    // Allow students to sign in with Roll Number if Registration/Username didn't match directly
+    if (rows.length === 0 && portalRole === "student") {
+      const byRoll = await sql`
+        SELECT u.*
+        FROM users u
+        JOIN students s ON s.id = u.linked_student_id
+        WHERE u.role = 'student'
+          AND LOWER(s.roll) = ${cleanUser}
+        LIMIT 2
+      `;
+      if (byRoll.length === 1) {
+        rows = byRoll;
+      }
+    }
 
     if (rows.length === 0) {
       const rem = await recordFailedLogin(lockKey);

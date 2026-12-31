@@ -138,7 +138,7 @@ export async function loadScopedBootstrap(user: SafeUser): Promise<BootstrapPayl
 
   if (user.role === "admin") {
     const [uRows, cRows, sRows, fRows, aRows, lRows] = await Promise.all([
-      sql`SELECT id, username, role, display_name, department, linked_student_id, default_entry_time, default_closing_time, created_at FROM users ORDER BY created_at ASC`,
+      sql`SELECT id, username, role, display_name, department, linked_student_id, default_entry_time, default_closing_time, must_change_password, created_at FROM users ORDER BY created_at ASC`,
       sql`SELECT * FROM classes ORDER BY entry_time ASC, created_at ASC`,
       sql`SELECT * FROM students ORDER BY created_at DESC`,
       sql`SELECT * FROM face_samples ORDER BY captured_at ASC`,

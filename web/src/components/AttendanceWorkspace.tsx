@@ -306,6 +306,34 @@ export function AttendanceWorkspace({
     [refreshData]
   );
 
+  const handleBulkImportStudents = useCallback(
+    async (input: {
+      defaultPassword: string;
+      classIds: string[];
+      rows: Array<{
+        name: string;
+        roll: string;
+        registration: string;
+        password: string;
+        department: string;
+        branch: string;
+        section: string;
+        batch: string;
+      }>;
+    }) => {
+      const res = await apiJson<{ created: number; skipped: number }>(
+        "/api/students/bulk",
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      );
+      await refreshData();
+      return res;
+    },
+    [refreshData]
+  );
+
   const handleUpdateStudent = useCallback(
     async (student: Student) => {
       await apiJson(`/api/students/${student.id}`, {
@@ -450,12 +478,16 @@ export function AttendanceWorkspace({
     );
   }, [pushToast, refreshData]);
 
-  const handleChangePassword = useCallback(async (newPassword: string) => {
-    await apiJson("/api/auth/password", {
-      method: "POST",
-      body: JSON.stringify({ newPassword }),
-    });
-  }, []);
+  const handleChangePassword = useCallback(
+    async (newPassword: string) => {
+      await apiJson("/api/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ newPassword }),
+      });
+      await refreshData();
+    },
+    [refreshData]
+  );
 
   const tzShort = getTimeZoneShortLabel(settings.timeZone);
 
@@ -634,6 +666,7 @@ export function AttendanceWorkspace({
                 tinyInputSize={settings.tinyInputSize}
                 captureTarget={settings.captureTarget}
                 onAddStudent={handleAddStudent}
+                onBulkImportStudents={handleBulkImportStudents}
                 onUpdateStudent={handleUpdateStudent}
                 onDeleteStudent={handleDeleteStudent}
                 onSaveFaceSamples={handleSaveFaceSamples}
@@ -806,6 +839,7 @@ export function AttendanceWorkspace({
               tinyInputSize={settings.tinyInputSize}
               captureTarget={settings.captureTarget}
               onAddStudent={handleAddStudent}
+              onBulkImportStudents={handleBulkImportStudents}
               onUpdateStudent={handleUpdateStudent}
               onDeleteStudent={handleDeleteStudent}
               onSaveFaceSamples={handleSaveFaceSamples}
@@ -850,6 +884,7 @@ export function AttendanceWorkspace({
           timeZone={settings.timeZone}
           timeFormat={settings.timeFormat}
           captureTarget={settings.captureTarget}
+          mustChangePassword={Boolean(currentUser.mustChangePassword)}
           onJoinClass={handleJoinClass}
           onMarkSelfAttendance={handleMarkAttendance}
           onSaveFaceSamples={handleSaveFaceSamples}

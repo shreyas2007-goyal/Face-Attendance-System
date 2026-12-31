@@ -87,8 +87,8 @@ export async function POST(req: NextRequest) {
       const salt = generateSaltHex();
       const passwordHash = await hashPasswordServer(cleanPass, salt);
       await sql`
-        INSERT INTO users (id, username, role, display_name, department, linked_student_id, salt, password_hash)
-        VALUES (${createId()}, ${cleanUser}, 'student', ${parsed.data.name}, ${parsed.data.department}, ${id}, ${salt}, ${passwordHash})
+        INSERT INTO users (id, username, role, display_name, department, linked_student_id, must_change_password, salt, password_hash)
+        VALUES (${createId()}, ${cleanUser}, 'student', ${parsed.data.name}, ${parsed.data.department}, ${id}, TRUE, ${salt}, ${passwordHash})
       `;
     }
 

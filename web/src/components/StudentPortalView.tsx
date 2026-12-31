@@ -53,6 +53,7 @@ interface StudentPortalViewProps {
   timeZone: string;
   timeFormat: TimeFormat;
   captureTarget: 20 | 35 | 50;
+  mustChangePassword?: boolean;
   onJoinClass: (studentId: string, classId: string) => Promise<void>;
   onMarkSelfAttendance: (input: {
     studentId: string;
@@ -90,6 +91,7 @@ export function StudentPortalView({
   timeZone,
   timeFormat,
   captureTarget,
+  mustChangePassword = false,
   onJoinClass,
   onMarkSelfAttendance,
   onSaveFaceSamples,
@@ -105,6 +107,8 @@ export function StudentPortalView({
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const [scanMatched, setScanMatched] = useState<"idle" | "ok" | "mismatch">("idle");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPwd, setUpdatingPwd] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
@@ -320,12 +324,24 @@ export function StudentPortalView({
 
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (newPassword.trim().length < 6) {
+      onToast("Password must be at least 6 characters", "error");
+      return;
+    }
+    if (confirmPassword && newPassword !== confirmPassword) {
+      onToast("Passwords do not match", "error");
+      return;
+    }
+    setUpdatingPwd(true);
     try {
-      await onChangePassword(newPassword);
+      await onChangePassword(newPassword.trim());
       setNewPassword("");
-      onToast("Password updated", "success");
+      setConfirmPassword("");
+      onToast("Password updated in your account", "success");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Failed to update password", "error");
+    } finally {
+      setUpdatingPwd(false);
     }
   };
 
@@ -344,6 +360,48 @@ export function StudentPortalView({
 
   return (
     <div className="space-y-6 animate-view-enter">
+      {mustChangePassword ? (
+        <section className="p-5 rounded-xl surface-card border border-[var(--accent)] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[15px] font-semibold text-[var(--text-primary)]">
+                Change your password
+              </h3>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                You signed in with an initial password. Set a personal password you will remember — it updates in the database immediately.
+              </p>
+            </div>
+          </div>
+          <form onSubmit={handlePasswordSubmit} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <input
+              type="password"
+              minLength={6}
+              required
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New password (6+ chars)"
+              className="h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] outline-none"
+            />
+            <input
+              type="password"
+              minLength={6}
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Confirm new password"
+              className="h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={updatingPwd}
+              className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium cursor-pointer disabled:opacity-50"
+            >
+              {updatingPwd ? "Saving..." : "Save new password"}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
       {section === "classes" ? (
         <>
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">

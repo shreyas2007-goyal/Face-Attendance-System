@@ -7,6 +7,7 @@ import {
   Pencil,
   Search,
   Trash2,
+  Upload,
   UserPlus,
   X,
 } from "lucide-react";
@@ -33,6 +34,20 @@ interface StudentsViewProps {
       loginPassword?: string;
     }
   ) => Promise<Student>;
+  onBulkImportStudents?: (input: {
+    defaultPassword: string;
+    classIds: string[];
+    rows: Array<{
+      name: string;
+      roll: string;
+      registration: string;
+      password: string;
+      department: string;
+      branch: string;
+      section: string;
+      batch: string;
+    }>;
+  }) => Promise<{ created: number; skipped: number }>;
   onUpdateStudent: (student: Student) => Promise<void>;
   onDeleteStudent: (id: string) => Promise<void>;
   onSaveFaceSamples: (
@@ -56,6 +71,30 @@ const EMPTY_FORM = {
   loginPassword: "",
 };
 
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      out.push(cur.trim());
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
 export function StudentsView({
   classes,
   students,
@@ -64,6 +103,7 @@ export function StudentsView({
   tinyInputSize,
   captureTarget,
   onAddStudent,
+  onBulkImportStudents,
   onUpdateStudent,
   onDeleteStudent,
   onSaveFaceSamples,
@@ -79,6 +119,8 @@ export function StudentsView({
   const [classFilter, setClassFilter] = useState<string>("all");
   const [captureStudent, setCaptureStudent] = useState<Student | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [bulkDefaultPassword, setBulkDefaultPassword] = useState("");
+  const [bulkImporting, setBulkImporting] = useState(false);
 
   const classMap = useMemo(
     () => new Map(classes.map((c) => [c.id, c])),
@@ -116,7 +158,71 @@ export function StudentsView({
         return false;
       }
       if (!q) return true;
-      return (
+      const handleBulkCsvUpload = async (file: File | undefined) => {
+    if (!file || !onBulkImportStudents) return;
+    if (bulkDefaultPassword.trim().length < 6) {
+      onToast("Enter a starter password (6+ characters) before uploading CSV", "error");
+      return;
+    }
+    setBulkImporting(true);
+    try {
+      const rawText = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        onToast("CSV must include a header row and at least one student row", "error");
+        return;
+      }
+      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const col = (keys: string[]) => headers.findIndex((h) => keys.includes(h));
+      const idxName = col(["name", "student_name", "student name", "full name"]);
+      const idxRoll = col(["roll", "roll_no", "roll no", "roll number", "roll_number"]);
+      const idxReg = col(["registration", "reg", "reg_no", "registration no", "id", "user_id"]);
+      const idxPass = col(["password", "pass", "initial_password"]);
+      const idxDept = col(["department", "dept"]);
+      const idxBranch = col(["branch"]);
+      const idxSec = col(["section", "sec"]);
+      const idxBatch = col(["batch"]);
+
+      if (idxName === -1 || (idxRoll === -1 && idxReg === -1)) {
+        onToast("CSV must have 'name' and 'roll' or 'registration' columns", "error");
+        return;
+      }
+
+      const rows = lines.slice(1).map((line) => {
+        const vals = parseCsvLine(line);
+        const get = (idx: number) => (idx >= 0 ? (vals[idx] ?? "").trim() : "");
+        return {
+          name: get(idxName),
+          roll: get(idxRoll),
+          registration: get(idxReg),
+          password: get(idxPass),
+          department: get(idxDept),
+          branch: get(idxBranch),
+          section: get(idxSec),
+          batch: get(idxBatch),
+        };
+      });
+
+      const res = await onBulkImportStudents({
+        defaultPassword: bulkDefaultPassword.trim(),
+        classIds: form.classIds,
+        rows,
+      });
+      onToast(
+        `Enrolled ${res.created} student${res.created === 1 ? "" : "s"}${res.skipped > 0 ? ` (${res.skipped} skipped)` : ""}`,
+        res.created > 0 ? "success" : "info"
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Bulk import failed", "error");
+    } finally {
+      setBulkImporting(false);
+    }
+  };
+
+  return (
         s.name.toLowerCase().includes(q) ||
         s.registration.toLowerCase().includes(q) ||
         s.roll.toLowerCase().includes(q) ||
@@ -229,6 +335,70 @@ export function StudentsView({
     }
   };
 
+  const handleBulkCsvUpload = async (file: File | undefined) => {
+    if (!file || !onBulkImportStudents) return;
+    if (bulkDefaultPassword.trim().length < 6) {
+      onToast("Enter a starter password (6+ characters) before uploading CSV", "error");
+      return;
+    }
+    setBulkImporting(true);
+    try {
+      const rawText = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        onToast("CSV must include a header row and at least one student row", "error");
+        return;
+      }
+      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const col = (keys: string[]) => headers.findIndex((h) => keys.includes(h));
+      const idxName = col(["name", "student_name", "student name", "full name"]);
+      const idxRoll = col(["roll", "roll_no", "roll no", "roll number", "roll_number"]);
+      const idxReg = col(["registration", "reg", "reg_no", "registration no", "id", "user_id"]);
+      const idxPass = col(["password", "pass", "initial_password"]);
+      const idxDept = col(["department", "dept"]);
+      const idxBranch = col(["branch"]);
+      const idxSec = col(["section", "sec"]);
+      const idxBatch = col(["batch"]);
+
+      if (idxName === -1 || (idxRoll === -1 && idxReg === -1)) {
+        onToast("CSV must have 'name' and 'roll' or 'registration' columns", "error");
+        return;
+      }
+
+      const rows = lines.slice(1).map((line) => {
+        const vals = parseCsvLine(line);
+        const get = (idx: number) => (idx >= 0 ? (vals[idx] ?? "").trim() : "");
+        return {
+          name: get(idxName),
+          roll: get(idxRoll),
+          registration: get(idxReg),
+          password: get(idxPass),
+          department: get(idxDept),
+          branch: get(idxBranch),
+          section: get(idxSec),
+          batch: get(idxBatch),
+        };
+      });
+
+      const res = await onBulkImportStudents({
+        defaultPassword: bulkDefaultPassword.trim(),
+        classIds: form.classIds,
+        rows,
+      });
+      onToast(
+        `Enrolled ${res.created} student${res.created === 1 ? "" : "s"}${res.skipped > 0 ? ` (${res.skipped} skipped)` : ""}`,
+        res.created > 0 ? "success" : "info"
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Bulk import failed", "error");
+    } finally {
+      setBulkImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-view-enter">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -252,6 +422,61 @@ export function StudentsView({
           </button>
         ) : null}
       </div>
+
+      {onBulkImportStudents ? (
+        <section className="p-5 rounded-xl surface-card flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1 max-w-xl">
+            <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
+              Bulk enroll from CSV (no face required)
+            </h3>
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              Upload a CSV with student names, roll/registration numbers, and optional per-row passwords. Rows without a password use the shared starter password below, and students will be asked to change it on first login.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-2.5">
+            <div>
+              <label
+                htmlFor="bulk-starter-pass"
+                className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+              >
+                Shared starter password *
+              </label>
+              <input
+                id="bulk-starter-pass"
+                type="password"
+                minLength={6}
+                value={bulkDefaultPassword}
+                onChange={(e) => setBulkDefaultPassword(e.target.value)}
+                placeholder="6+ characters"
+                className="h-9 w-48 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+              />
+            </div>
+            <a
+              href="/students_template.csv"
+              download="students_template.csv"
+              className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2"
+            >
+              <Download className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
+              <span>Template CSV</span>
+            </a>
+            <label className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer">
+              <Upload className="w-4 h-4" strokeWidth={1.5} />
+              <span>{bulkImporting ? "Importing..." : "Upload CSV"}</span>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                disabled={bulkImporting}
+                className="sr-only"
+                onChange={(e) => {
+                  void handleBulkCsvUpload(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+        </section>
+      ) : null}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         <section className="xl:col-span-4 p-5 rounded-xl surface-card">
@@ -413,7 +638,71 @@ export function StudentsView({
                 <div className="flex flex-wrap gap-1.5">
                   {classes.map((cls) => {
                     const checked = form.classIds.includes(cls.id);
-                    return (
+                    const handleBulkCsvUpload = async (file: File | undefined) => {
+    if (!file || !onBulkImportStudents) return;
+    if (bulkDefaultPassword.trim().length < 6) {
+      onToast("Enter a starter password (6+ characters) before uploading CSV", "error");
+      return;
+    }
+    setBulkImporting(true);
+    try {
+      const rawText = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        onToast("CSV must include a header row and at least one student row", "error");
+        return;
+      }
+      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const col = (keys: string[]) => headers.findIndex((h) => keys.includes(h));
+      const idxName = col(["name", "student_name", "student name", "full name"]);
+      const idxRoll = col(["roll", "roll_no", "roll no", "roll number", "roll_number"]);
+      const idxReg = col(["registration", "reg", "reg_no", "registration no", "id", "user_id"]);
+      const idxPass = col(["password", "pass", "initial_password"]);
+      const idxDept = col(["department", "dept"]);
+      const idxBranch = col(["branch"]);
+      const idxSec = col(["section", "sec"]);
+      const idxBatch = col(["batch"]);
+
+      if (idxName === -1 || (idxRoll === -1 && idxReg === -1)) {
+        onToast("CSV must have 'name' and 'roll' or 'registration' columns", "error");
+        return;
+      }
+
+      const rows = lines.slice(1).map((line) => {
+        const vals = parseCsvLine(line);
+        const get = (idx: number) => (idx >= 0 ? (vals[idx] ?? "").trim() : "");
+        return {
+          name: get(idxName),
+          roll: get(idxRoll),
+          registration: get(idxReg),
+          password: get(idxPass),
+          department: get(idxDept),
+          branch: get(idxBranch),
+          section: get(idxSec),
+          batch: get(idxBatch),
+        };
+      });
+
+      const res = await onBulkImportStudents({
+        defaultPassword: bulkDefaultPassword.trim(),
+        classIds: form.classIds,
+        rows,
+      });
+      onToast(
+        `Enrolled ${res.created} student${res.created === 1 ? "" : "s"}${res.skipped > 0 ? ` (${res.skipped} skipped)` : ""}`,
+        res.created > 0 ? "success" : "info"
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Bulk import failed", "error");
+    } finally {
+      setBulkImporting(false);
+    }
+  };
+
+  return (
                       <button
                         key={cls.id}
                         type="button"
@@ -577,7 +866,71 @@ export function StudentsView({
                       .map((id) => classMap.get(id))
                       .filter(Boolean) as ClassSession[];
 
-                    return (
+                    const handleBulkCsvUpload = async (file: File | undefined) => {
+    if (!file || !onBulkImportStudents) return;
+    if (bulkDefaultPassword.trim().length < 6) {
+      onToast("Enter a starter password (6+ characters) before uploading CSV", "error");
+      return;
+    }
+    setBulkImporting(true);
+    try {
+      const rawText = (await file.text()).replace(/^\uFEFF/, "");
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        onToast("CSV must include a header row and at least one student row", "error");
+        return;
+      }
+      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const col = (keys: string[]) => headers.findIndex((h) => keys.includes(h));
+      const idxName = col(["name", "student_name", "student name", "full name"]);
+      const idxRoll = col(["roll", "roll_no", "roll no", "roll number", "roll_number"]);
+      const idxReg = col(["registration", "reg", "reg_no", "registration no", "id", "user_id"]);
+      const idxPass = col(["password", "pass", "initial_password"]);
+      const idxDept = col(["department", "dept"]);
+      const idxBranch = col(["branch"]);
+      const idxSec = col(["section", "sec"]);
+      const idxBatch = col(["batch"]);
+
+      if (idxName === -1 || (idxRoll === -1 && idxReg === -1)) {
+        onToast("CSV must have 'name' and 'roll' or 'registration' columns", "error");
+        return;
+      }
+
+      const rows = lines.slice(1).map((line) => {
+        const vals = parseCsvLine(line);
+        const get = (idx: number) => (idx >= 0 ? (vals[idx] ?? "").trim() : "");
+        return {
+          name: get(idxName),
+          roll: get(idxRoll),
+          registration: get(idxReg),
+          password: get(idxPass),
+          department: get(idxDept),
+          branch: get(idxBranch),
+          section: get(idxSec),
+          batch: get(idxBatch),
+        };
+      });
+
+      const res = await onBulkImportStudents({
+        defaultPassword: bulkDefaultPassword.trim(),
+        classIds: form.classIds,
+        rows,
+      });
+      onToast(
+        `Enrolled ${res.created} student${res.created === 1 ? "" : "s"}${res.skipped > 0 ? ` (${res.skipped} skipped)` : ""}`,
+        res.created > 0 ? "success" : "info"
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Bulk import failed", "error");
+    } finally {
+      setBulkImporting(false);
+    }
+  };
+
+  return (
                       <tr
                         key={stu.id}
                         className="hover:bg-[var(--bg-raised)]/50 transition-colors"

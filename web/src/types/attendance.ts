@@ -44,6 +44,7 @@ export interface SafeUser {
   linkedStudentId?: string;
   defaultEntryTime?: string;
   defaultClosingTime?: string;
+  mustChangePassword?: boolean;
   createdAt: string;
   isDemo?: boolean;
 }

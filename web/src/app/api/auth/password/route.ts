@@ -34,7 +34,10 @@ export async function POST(req: NextRequest) {
   const passwordHash = await hashPasswordServer(parsed.data.newPassword, salt);
   const sql = getSql();
   await sql`
-    UPDATE users SET salt = ${salt}, password_hash = ${passwordHash}
+    UPDATE users
+    SET salt = ${salt},
+        password_hash = ${passwordHash},
+        must_change_password = FALSE
     WHERE id = ${user.id}
   `;
 
