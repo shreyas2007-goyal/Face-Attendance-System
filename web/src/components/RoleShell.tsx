@@ -122,8 +122,8 @@ export function RoleShell({
 
         {/* Admin-only view switcher */}
         {user.role === "admin" && onPortalModeChange ? (
-          <div className="px-3 pt-3">
-            <div className="px-1 pb-1.5 text-[12px] font-medium text-[var(--text-muted)]">
+          <div className="px-3 pt-2.5">
+            <div className="px-1 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
               Switch view
             </div>
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl surface-raised">
@@ -148,11 +148,11 @@ export function RoleShell({
           </div>
         ) : null}
 
-        <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Portal navigation">
-          <div className="px-2.5 pb-2 text-[12px] font-medium text-[var(--text-muted)] capitalize">
+        <nav className="flex-1 px-3 py-2.5 overflow-y-auto" aria-label="Portal navigation">
+          <div className="px-2.5 pb-1 text-[12px] font-medium text-[var(--text-muted)] capitalize">
             Navigation
           </div>
-          <ul className="space-y-1">
+          <ul className="space-y-0.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeNavId === item.id;
@@ -165,7 +165,7 @@ export function RoleShell({
                       setMobileOpen(false);
                     }}
                     aria-current={isActive ? "page" : undefined}
-                    className={`w-full h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-[13px] transition-colors duration-150 ease-ui cursor-pointer ${
+                    className={`w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-[13px] transition-colors duration-150 ease-ui cursor-pointer ${
                       isActive
                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] font-medium border border-[var(--border-hairline)] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                         : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] font-normal border border-transparent"
@@ -189,11 +189,11 @@ export function RoleShell({
             })}
           </ul>
 
-          {sidebarCard ? <div className="mt-5">{sidebarCard}</div> : null}
+          {sidebarCard ? <div className="mt-3">{sidebarCard}</div> : null}
         </nav>
 
-        <div className="p-3 hairline-t space-y-2.5">
-          <div className="p-2.5 rounded-xl surface-card space-y-2">
+        <div className="p-2.5 hairline-t space-y-2">
+          <div className="p-2.5 rounded-xl surface-card space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[13px] font-medium text-[var(--text-primary)] truncate">
