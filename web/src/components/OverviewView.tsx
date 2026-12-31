@@ -23,13 +23,16 @@ import type {
   ClassSession,
   FaceSample,
   Student,
+  TimeFormat,
 } from "@/types/attendance";
 import {
   dmyToShortLabel,
   formatDateDMY,
+  formatDisplayTime,
   formatEntryDelta,
   getInitials,
   getLastNDatesDMY,
+  getTimeZoneShortLabel,
 } from "@/lib/date";
 import { exportAttendanceCsv } from "@/lib/csv";
 
@@ -41,6 +44,8 @@ interface OverviewViewProps {
   activeClassId: string;
   fallbackEntryTime: string;
   fallbackClosingTime: string;
+  timeZone: string;
+  timeFormat: TimeFormat;
   onNavigate: (tab: AppTab) => void;
   onSelectClassForScan: (classId: string) => void;
   onLoadSample: () => Promise<void>;
@@ -56,6 +61,8 @@ export function OverviewView({
   activeClassId,
   fallbackEntryTime,
   fallbackClosingTime,
+  timeZone,
+  timeFormat,
   onNavigate,
   onSelectClassForScan,
   onLoadSample,
@@ -69,7 +76,8 @@ export function OverviewView({
     setMounted(true);
   }, []);
 
-  const todayDMY = formatDateDMY();
+  const todayDMY = formatDateDMY(new Date(), timeZone);
+  const tzShort = getTimeZoneShortLabel(timeZone);
 
   const selectedClass = useMemo(
     () => classes.find((c) => c.id === selectedClassFilter) ?? null,
@@ -141,7 +149,7 @@ export function OverviewView({
   ]);
 
   const weeklyData = useMemo(() => {
-    const dates = getLastNDatesDMY(7);
+    const dates = getLastNDatesDMY(7, timeZone);
     const map = new Map<string, { present: Set<string>; late: Set<string> }>();
     for (const d of dates) {
       map.set(d, { present: new Set(), late: new Set() });
@@ -168,7 +176,7 @@ export function OverviewView({
         Absent: absent,
       };
     });
-  }, [scopedAttendance, stats.total]);
+  }, [scopedAttendance, stats.total, timeZone]);
 
   const classBreakdown = useMemo(() => {
     return classes.map((cls) => {
@@ -188,8 +196,16 @@ export function OverviewView({
   }, [classes, students, attendance, todayDMY]);
 
   const recentLogs = scopedAttendance.slice(0, 6);
-  const displayEntry = selectedClass?.entryTime ?? fallbackEntryTime;
-  const displayClosing = selectedClass?.closingTime ?? fallbackClosingTime;
+  const displayEntry = formatDisplayTime(
+    selectedClass?.entryTime ?? fallbackEntryTime,
+    timeFormat,
+    false
+  );
+  const displayClosing = formatDisplayTime(
+    selectedClass?.closingTime ?? fallbackClosingTime,
+    timeFormat,
+    false
+  );
 
   return (
     <div className="space-y-6 animate-view-enter">
@@ -203,8 +219,8 @@ export function OverviewView({
             Summary for <span className="font-mono text-[13px]">{todayDMY}</span>
             {" · "}
             {selectedClass
-              ? `${selectedClass.name} (${displayEntry} → ${displayClosing})`
-              : `Default window ${displayEntry} → ${displayClosing}`}
+              ? `${selectedClass.name} (${displayEntry} → ${displayClosing} ${tzShort})`
+              : `Default window ${displayEntry} → ${displayClosing} ${tzShort}`}
           </p>
         </div>
 
@@ -212,7 +228,12 @@ export function OverviewView({
           {scopedAttendance.length > 0 ? (
             <button
               type="button"
-              onClick={() => exportAttendanceCsv(scopedAttendance)}
+              onClick={() =>
+                exportAttendanceCsv(scopedAttendance, {
+                  timeFormat,
+                  timeZoneLabel: tzShort,
+                })
+              }
               className="h-9 px-3.5 rounded-lg surface-card hover:bg-[var(--bg-raised)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 transition-colors duration-150 ease-ui cursor-pointer"
             >
               <Download className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
@@ -533,7 +554,9 @@ export function OverviewView({
                           {rec.studentName}
                         </div>
                         <div className="text-[12px] text-[var(--text-muted)] truncate">
-                          <span className="font-mono tabular-nums">{rec.attendanceTime}</span>
+                          <span className="font-mono tabular-nums">
+                            {formatDisplayTime(rec.attendanceTime, timeFormat, true)}
+                          </span>
                           {" · "}
                           <span>{rec.className}</span>
                           {typeof rec.deltaMinutes === "number" ? (
@@ -611,7 +634,7 @@ export function OverviewView({
                       </div>
                     </td>
                     <td className="py-3 px-4 font-mono text-[12px] text-[var(--text-secondary)]">
-                      {cls.entryTime} → {cls.closingTime}
+                      {formatDisplayTime(cls.entryTime, timeFormat, false)} → {formatDisplayTime(cls.closingTime, timeFormat, false)}
                     </td>
                     <td className="py-3 px-4 font-mono text-[12px]" style={{ color: "var(--status-present)" }}>
                       {present}

@@ -9,14 +9,25 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { AttendanceRecord, ClassSession, Student } from "@/types/attendance";
-import { evaluateClassWindow, formatDateDMY } from "@/lib/date";
+import type {
+  AttendanceRecord,
+  ClassSession,
+  Student,
+  TimeFormat,
+} from "@/types/attendance";
+import {
+  evaluateClassWindow,
+  formatDateDMY,
+  formatDisplayTime,
+} from "@/lib/date";
 
 interface ClassesViewProps {
   classes: ClassSession[];
   students: Student[];
   attendance: AttendanceRecord[];
   activeClassId: string;
+  timeZone: string;
+  timeFormat: TimeFormat;
   onAddClass: (input: Omit<ClassSession, "id" | "createdAt">) => Promise<ClassSession>;
   onUpdateClass: (cls: ClassSession) => Promise<void>;
   onDeleteClass: (id: string) => Promise<void>;
@@ -34,11 +45,20 @@ const EMPTY_FORM = {
   closingTime: "09:15",
 };
 
+const STANDARD_PRESETS = [
+  { label: "08:30", entryTime: "08:30", closingTime: "08:45" },
+  { label: "09:00", entryTime: "09:00", closingTime: "09:15" },
+  { label: "09:30", entryTime: "09:30", closingTime: "09:45" },
+  { label: "10:00", entryTime: "10:00", closingTime: "10:15" },
+];
+
 export function ClassesView({
   classes,
   students,
   attendance,
   activeClassId,
+  timeZone,
+  timeFormat,
   onAddClass,
   onUpdateClass,
   onDeleteClass,
@@ -51,7 +71,7 @@ export function ClassesView({
   const [saving, setSaving] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
-  const todayDMY = formatDateDMY();
+  const todayDMY = formatDateDMY(new Date(), timeZone);
 
   const statsByClass = useMemo(() => {
     const map = new Map<
@@ -283,6 +303,35 @@ export function ClassesView({
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <div className="text-[12px] text-[var(--text-muted)]">
+                Quick standard window (+15m cutoff)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {STANDARD_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        entryTime: preset.entryTime,
+                        closingTime: preset.closingTime,
+                      }))
+                    }
+                    className={`px-2.5 py-1 rounded-md text-[12px] font-mono tabular-nums transition-colors cursor-pointer ${
+                      form.entryTime === preset.entryTime &&
+                      form.closingTime === preset.closingTime
+                        ? "bg-[var(--accent)] text-white"
+                        : "surface-raised text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {formatDisplayTime(preset.entryTime, timeFormat, false)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
               Arrivals up to the late cutoff mark Present with exact delta against entry time
             </p>
@@ -327,7 +376,7 @@ export function ClassesView({
                   st.enrolled > 0
                     ? Math.round(((st.present + st.late) / st.enrolled) * 100)
                     : 0;
-                const win = evaluateClassWindow(cls.entryTime, cls.closingTime);
+                const win = evaluateClassWindow(cls.entryTime, cls.closingTime, timeZone);
                 const isSelected = activeClassId === cls.id;
                 const confirmingDelete = pendingDeleteId === cls.id;
 
@@ -390,7 +439,7 @@ export function ClassesView({
                           <span>Entry → Cutoff</span>
                         </span>
                         <span className="font-mono font-medium tabular-nums text-[var(--text-primary)]">
-                          {cls.entryTime} → {cls.closingTime}
+                          {formatDisplayTime(cls.entryTime, timeFormat, false)} → {formatDisplayTime(cls.closingTime, timeFormat, false)}
                         </span>
                       </div>
 

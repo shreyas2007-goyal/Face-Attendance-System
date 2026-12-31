@@ -1,5 +1,10 @@
-import type { AttendanceRecord, ClassSession, Student } from "@/types/attendance";
-import { formatEntryDelta } from "@/lib/date";
+import type {
+  AttendanceRecord,
+  ClassSession,
+  Student,
+  TimeFormat,
+} from "@/types/attendance";
+import { formatDisplayTime, formatEntryDelta } from "@/lib/date";
 
 /**
  * Prevents spreadsheet formula injection (CWE-1236) when exported CSVs are opened
@@ -36,8 +41,15 @@ function triggerDownload(content: string, filename: string, mimeType: string) {
 
 export function exportAttendanceCsv(
   records: AttendanceRecord[],
-  filename = "attendance_records.csv"
+  options: {
+    filename?: string;
+    timeFormat?: TimeFormat;
+    timeZoneLabel?: string;
+  } = {}
 ) {
+  const filename = options.filename ?? "attendance_records.csv";
+  const timeFormat = options.timeFormat ?? "12h";
+  const tzSuffix = options.timeZoneLabel ? ` ${options.timeZoneLabel}` : "";
   const header = [
     "Student Name",
     "Class",
@@ -51,12 +63,12 @@ export function exportAttendanceCsv(
     sanitizeCsvCell(r.studentName),
     sanitizeCsvCell(r.className || "General"),
     sanitizeCsvCell(r.attendanceDate),
-    sanitizeCsvCell(r.attendanceTime),
+    sanitizeCsvCell(`${formatDisplayTime(r.attendanceTime, timeFormat, true)}${tzSuffix}`),
     sanitizeCsvCell(
       r.scheduledEntryTime && r.closingTime
-        ? `${r.scheduledEntryTime} - ${r.closingTime}`
+        ? `${formatDisplayTime(r.scheduledEntryTime, timeFormat, false)} - ${formatDisplayTime(r.closingTime, timeFormat, false)}`
         : r.closingTime
-          ? `Cutoff ${r.closingTime}`
+          ? `Cutoff ${formatDisplayTime(r.closingTime, timeFormat, false)}`
           : "—"
     ),
     sanitizeCsvCell(formatEntryDelta(r.deltaMinutes)),

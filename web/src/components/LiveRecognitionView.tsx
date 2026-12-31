@@ -37,8 +37,10 @@ import {
 import {
   evaluateClassWindow,
   formatDateDMY,
+  formatDisplayTime,
   formatEntryDelta,
-  formatTimeHMS,
+  getTimeZoneShortLabel,
+  getZonedDateParts,
 } from "@/lib/date";
 import { GENERAL_CLASS_ID, GENERAL_CLASS_NAME } from "@/lib/db";
 import { playFeedbackTone, verifyPin } from "@/lib/kiosk-utils";
@@ -125,9 +127,10 @@ export function LiveRecognitionView({
     : GENERAL_CLASS_NAME;
   const scheduledEntryTime = activeClass?.entryTime ?? settings.entryTime;
   const closingTime = activeClass?.closingTime ?? settings.closingTime;
-  const windowInfo = evaluateClassWindow(scheduledEntryTime, closingTime);
+  const windowInfo = evaluateClassWindow(scheduledEntryTime, closingTime, settings.timeZone);
+  const tzShort = getTimeZoneShortLabel(settings.timeZone);
 
-  const todayDMY = formatDateDMY();
+  const todayDMY = formatDateDMY(new Date(), settings.timeZone);
   const classTodayStats = useMemo(() => {
     const enrolledStudents = activeClass
       ? students.filter((s) => s.classIds?.includes(activeClass.id)).length
@@ -289,13 +292,18 @@ export function LiveRecognitionView({
       if (nowMs - lastSeen < cooldown) return;
       recentEventMapRef.current.set(key, nowMs);
 
-      const timeStr = formatTimeHMS();
+      const zonedNow = getZonedDateParts(settingsRef.current.timeZone);
+      const timeStr = zonedNow.hms;
       let eventStatus: SessionEvent["status"] = "Unknown";
       let deltaMinutes: number | undefined;
 
       if (match.matched && match.student) {
         if (settingsRef.current.autoMarkAttendance) {
-          const liveWin = evaluateClassWindow(cls.entryTime, cls.closingTime);
+          const liveWin = evaluateClassWindow(
+            cls.entryTime,
+            cls.closingTime,
+            settingsRef.current.timeZone
+          );
           deltaMinutes = liveWin.deltaFromEntry;
           const result = await onMarkAttendance({
             studentId: match.student.id,
@@ -314,7 +322,7 @@ export function LiveRecognitionView({
               playFeedbackTone(liveWin.status === "Present" ? "present" : "late");
             }
             onToast(
-              `${match.student.name} marked ${liveWin.status} at ${timeStr}`,
+              `${match.student.name} marked ${liveWin.status} at ${formatDisplayTime(timeStr, settingsRef.current.timeFormat, true)}`,
               "success"
             );
           }
@@ -686,7 +694,7 @@ export function LiveRecognitionView({
                 {activeClassName}
               </div>
               <div className="text-[12px] font-mono text-slate-400 tabular-nums truncate">
-                Entry {scheduledEntryTime} → Cutoff {closingTime} · {windowInfo.label}
+                Entry {formatDisplayTime(scheduledEntryTime, settings.timeFormat, false)} → Cutoff {formatDisplayTime(closingTime, settings.timeFormat, false)} · {windowInfo.label}
               </div>
             </div>
           </div>
@@ -698,8 +706,9 @@ export function LiveRecognitionView({
               <span className="text-slate-400">Rem {classTodayStats.remaining}</span>
             </div>
 
-            <div className="px-3 h-9 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[15px] sm:text-[18px] font-medium tabular-nums text-white inline-flex items-center">
-              {clockTime || "--:--:--"}
+            <div className="px-3 h-9 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[14px] sm:text-[16px] font-medium tabular-nums text-white inline-flex items-center gap-1.5">
+              <span>{clockTime ? formatDisplayTime(clockTime, settings.timeFormat, true) : "--:--:--"}</span>
+              <span className="text-[12px] text-blue-400">{tzShort}</span>
             </div>
 
             <button
@@ -807,7 +816,7 @@ export function LiveRecognitionView({
                         {spotlightEvent.studentName}
                       </div>
                       <div className="text-[12px] sm:text-[13px] font-mono text-white/90 tabular-nums">
-                        {spotlightEvent.status} · Entry {spotlightEvent.timestamp}
+                        {spotlightEvent.status} · Entry {formatDisplayTime(spotlightEvent.timestamp, settings.timeFormat, true)} {tzShort}
                         {typeof spotlightEvent.deltaMinutes === "number"
                           ? ` · ${formatEntryDelta(spotlightEvent.deltaMinutes)}`
                           : ""}
@@ -849,7 +858,7 @@ export function LiveRecognitionView({
               >
                 <span className="font-medium text-white">{ev.studentName}</span>
                 <span className="font-mono text-slate-400 tabular-nums">
-                  {ev.timestamp}
+                  {formatDisplayTime(ev.timestamp, settings.timeFormat, true)}
                 </span>
                 <span
                   className="font-medium"
@@ -1231,7 +1240,7 @@ export function LiveRecognitionView({
                 {classes.map((cls) => (
                   <option key={cls.id} value={cls.id}>
                     {cls.name}
-                    {cls.section ? ` (${cls.section})` : ""} · {cls.entryTime}–{cls.closingTime}
+                    {cls.section ? ` (${cls.section})` : ""} · {formatDisplayTime(cls.entryTime, settings.timeFormat, false)}–{formatDisplayTime(cls.closingTime, settings.timeFormat, false)}
                   </option>
                 ))}
               </select>
@@ -1269,10 +1278,10 @@ export function LiveRecognitionView({
               {activeClass ? (
                 <div className="p-3 rounded-lg surface-raised flex items-center justify-between text-[12px]">
                   <span className="font-mono text-[var(--text-primary)] tabular-nums">
-                    {activeClass.entryTime} → {activeClass.closingTime}
+                    {formatDisplayTime(activeClass.entryTime, settings.timeFormat, false)} → {formatDisplayTime(activeClass.closingTime, settings.timeFormat, false)}
                   </span>
                   <span className="text-[var(--text-muted)] tabular-nums">
-                    {windowInfo.label}
+                    {windowInfo.label} · {tzShort}
                   </span>
                 </div>
               ) : (
@@ -1409,7 +1418,7 @@ export function LiveRecognitionView({
                             {ev.studentName}
                           </div>
                           <div className="font-mono text-[12px] text-[var(--text-muted)] tabular-nums truncate">
-                            {ev.timestamp} · {ev.confidence}%
+                            {formatDisplayTime(ev.timestamp, settings.timeFormat, true)} · {ev.confidence}%
                           </div>
                         </div>
                       </div>

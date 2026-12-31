@@ -16,6 +16,7 @@ import type { RecognitionSettings } from "@/types/attendance";
 import { downloadJson } from "@/lib/csv";
 import { exportBackup } from "@/lib/db";
 import { hashPin } from "@/lib/kiosk-utils";
+import { formatDisplayTime, getZonedDateParts, TIMEZONE_OPTIONS } from "@/lib/date";
 
 interface EngineSettingsViewProps {
   settings: RecognitionSettings;
@@ -161,6 +162,50 @@ export function EngineSettingsView({
           <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
             Recognition preferences
           </h3>
+
+          {/* Standard Time Zone & Clock Format */}
+          <div className="p-3.5 rounded-xl surface-raised space-y-3">
+            <div className="flex items-center justify-between gap-2 text-[12px]">
+              <span className="font-medium text-[var(--text-primary)]">
+                Standard time zone & clock format
+              </span>
+              <span className="font-mono text-[var(--accent-ink)] tabular-nums">
+                {formatDisplayTime(getZonedDateParts(settings.timeZone).hms, settings.timeFormat, true)}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-7">
+                <select
+                  aria-label="Standard time zone"
+                  value={settings.timeZone}
+                  onChange={(e) => onUpdateSettings({ timeZone: e.target.value })}
+                  className="w-full h-9 px-3 rounded-lg surface-card text-[12px] text-[var(--text-primary)] outline-none"
+                >
+                  {TIMEZONE_OPTIONS.map((tz) => (
+                    <option key={tz.value} value={tz.value}>
+                      {tz.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-5 inline-flex p-1 rounded-lg surface-card">
+                {(["12h", "24h"] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => onUpdateSettings({ timeFormat: fmt })}
+                    className={`flex-1 py-1 text-[12px] rounded-md transition-colors cursor-pointer ${
+                      settings.timeFormat === fmt
+                        ? "bg-[var(--accent)] text-white font-medium"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {fmt === "12h" ? "12h AM/PM" : "24h"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

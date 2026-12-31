@@ -7,13 +7,16 @@ import type {
   AttendanceStatus,
   ClassSession,
   Student,
+  TimeFormat,
 } from "@/types/attendance";
 import { exportAttendanceCsv } from "@/lib/csv";
 import {
   evaluateAttendanceStatus,
   formatDateDMY,
+  formatDisplayTime,
   formatEntryDelta,
   formatTimeHM,
+  getTimeZoneShortLabel,
   isoToDMY,
 } from "@/lib/date";
 import { GENERAL_CLASS_ID, GENERAL_CLASS_NAME } from "@/lib/db";
@@ -24,6 +27,8 @@ interface AttendanceViewProps {
   attendance: AttendanceRecord[];
   fallbackEntryTime: string;
   fallbackClosingTime: string;
+  timeZone: string;
+  timeFormat: TimeFormat;
   onMarkManual: (input: {
     studentId?: string;
     studentName: string;
@@ -45,10 +50,13 @@ export function AttendanceView({
   attendance,
   fallbackEntryTime,
   fallbackClosingTime,
+  timeZone,
+  timeFormat,
   onMarkManual,
   onDeleteRecord,
   onToast,
 }: AttendanceViewProps) {
+  const tzShort = getTimeZoneShortLabel(timeZone);
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | AttendanceStatus>("all");
@@ -57,9 +65,9 @@ export function AttendanceView({
   const [manualClassId, setManualClassId] = useState("");
   const [manualStudentId, setManualStudentId] = useState("");
   const [manualCustomName, setManualCustomName] = useState("");
-  const [manualEntryTime, setManualEntryTime] = useState(formatTimeHM());
+  const [manualEntryTime, setManualEntryTime] = useState(formatTimeHM(new Date(), timeZone));
   const [manualStatus, setManualStatus] = useState<AttendanceStatus>(
-    evaluateAttendanceStatus(fallbackClosingTime)
+    evaluateAttendanceStatus(fallbackClosingTime, undefined, timeZone)
   );
 
   const dateFilterDMY = dateFilterIso ? isoToDMY(dateFilterIso) : "";
@@ -90,12 +98,12 @@ export function AttendanceView({
   }, [filtered]);
 
   const openManualModal = () => {
-    const nowHM = formatTimeHM();
+    const nowHM = formatTimeHM(new Date(), timeZone);
     const defaultClass = classes[0];
     setManualClassId(defaultClass?.id ?? "");
     setManualEntryTime(nowHM);
     setManualStatus(
-      evaluateAttendanceStatus(defaultClass?.closingTime ?? fallbackClosingTime, nowHM)
+      evaluateAttendanceStatus(defaultClass?.closingTime ?? fallbackClosingTime, nowHM, timeZone)
     );
     setShowManualModal(true);
   };
@@ -104,14 +112,14 @@ export function AttendanceView({
     setManualClassId(id);
     const chosen = classes.find((c) => c.id === id);
     const cutoff = chosen?.closingTime ?? fallbackClosingTime;
-    setManualStatus(evaluateAttendanceStatus(cutoff, manualEntryTime));
+    setManualStatus(evaluateAttendanceStatus(cutoff, manualEntryTime, timeZone));
   };
 
   const handleManualTimeChange = (timeHM: string) => {
     setManualEntryTime(timeHM);
     const chosen = classes.find((c) => c.id === manualClassId);
     const cutoff = chosen?.closingTime ?? fallbackClosingTime;
-    setManualStatus(evaluateAttendanceStatus(cutoff, timeHM));
+    setManualStatus(evaluateAttendanceStatus(cutoff, timeHM, timeZone));
   };
 
   const handleManualSubmit = async (e: FormEvent) => {
@@ -144,9 +152,9 @@ export function AttendanceView({
     });
 
     if (!res.created) {
-      onToast(`${name} is already marked in ${className} on ${formatDateDMY()}`, "info");
+      onToast(`${name} is already marked in ${className} on ${formatDateDMY(new Date(), timeZone)}`, "info");
     } else {
-      onToast(`Marked ${name} ${manualStatus} at ${manualEntryTime}:00`, "success");
+      onToast(`Marked ${name} ${manualStatus} at ${formatDisplayTime(`${manualEntryTime}:00`, timeFormat, true)}`, "success");
     }
     setManualCustomName("");
     setManualStudentId("");
@@ -179,7 +187,10 @@ export function AttendanceView({
             type="button"
             disabled={filtered.length === 0}
             onClick={() => {
-              exportAttendanceCsv(filtered);
+              exportAttendanceCsv(filtered, {
+                timeFormat,
+                timeZoneLabel: tzShort,
+              });
               onToast(`Exported ${filtered.length} records to CSV`, "success");
             }}
             className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-45"
@@ -300,7 +311,7 @@ export function AttendanceView({
                   <th className="py-3 px-4 font-medium">Student Name</th>
                   <th className="py-3 px-4 font-medium">Class</th>
                   <th className="py-3 px-4 font-medium">Date</th>
-                  <th className="py-3 px-4 font-medium">Entry Time</th>
+                  <th className="py-3 px-4 font-medium">Entry Time ({tzShort})</th>
                   <th className="py-3 px-4 font-medium">Delta</th>
                   <th className="py-3 px-4 font-medium">Status</th>
                   <th className="py-3 px-4 font-medium text-right">Remove</th>
@@ -333,7 +344,7 @@ export function AttendanceView({
                         </div>
                         {rec.scheduledEntryTime && rec.closingTime ? (
                           <div className="font-mono text-[12px] text-[var(--text-muted)] tabular-nums">
-                            {rec.scheduledEntryTime} → {rec.closingTime}
+                            {formatDisplayTime(rec.scheduledEntryTime, timeFormat, false)} → {formatDisplayTime(rec.closingTime, timeFormat, false)}
                           </div>
                         ) : null}
                       </td>
@@ -341,7 +352,7 @@ export function AttendanceView({
                         {rec.attendanceDate}
                       </td>
                       <td className="py-3 px-4 font-mono text-[12px] font-medium text-[var(--text-primary)] tabular-nums">
-                        {rec.attendanceTime}
+                        {formatDisplayTime(rec.attendanceTime, timeFormat, true)}
                       </td>
                       <td className="py-3 px-4 font-mono text-[12px] text-[var(--text-secondary)] tabular-nums">
                         {formatEntryDelta(rec.deltaMinutes)}
@@ -433,7 +444,7 @@ export function AttendanceView({
                     <option value="">General session</option>
                     {classes.map((cls) => (
                       <option key={cls.id} value={cls.id}>
-                        {cls.name} ({cls.entryTime} → {cls.closingTime})
+                        {cls.name} ({formatDisplayTime(cls.entryTime, timeFormat, false)} → {formatDisplayTime(cls.closingTime, timeFormat, false)})
                       </option>
                     ))}
                   </select>
@@ -505,7 +516,7 @@ export function AttendanceView({
 
               <div>
                 <div className="text-[12px] font-medium text-[var(--text-secondary)] mb-1.5">
-                  Status for {formatDateDMY()}
+                  Status for {formatDateDMY(new Date(), timeZone)}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {(["Present", "Late"] as const).map((st) => (

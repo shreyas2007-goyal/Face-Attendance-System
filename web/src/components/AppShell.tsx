@@ -14,14 +14,21 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { AppTab, ClassSession } from "@/types/attendance";
-import { evaluateClassWindow } from "@/lib/date";
+import type { AppTab, ClassSession, TimeFormat } from "@/types/attendance";
+import {
+  evaluateClassWindow,
+  formatDisplayTime,
+  getTimeZoneShortLabel,
+} from "@/lib/date";
 
 interface AppShellProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   clockDate: string;
   clockTime: string;
+  timeZone: string;
+  timeFormat: TimeFormat;
+  onToggleTimeFormat: () => void;
   activeClass: ClassSession | null;
   fallbackEntryTime: string;
   fallbackClosingTime: string;
@@ -88,6 +95,9 @@ export function AppShell({
   onTabChange,
   clockDate,
   clockTime,
+  timeZone,
+  timeFormat,
+  onToggleTimeFormat,
   activeClass,
   fallbackEntryTime,
   fallbackClosingTime,
@@ -102,7 +112,8 @@ export function AppShell({
 
   const entryTime = activeClass?.entryTime ?? fallbackEntryTime;
   const closingTime = activeClass?.closingTime ?? fallbackClosingTime;
-  const windowInfo = evaluateClassWindow(entryTime, closingTime);
+  const windowInfo = evaluateClassWindow(entryTime, closingTime, timeZone);
+  const tzShort = getTimeZoneShortLabel(timeZone);
   const isPresentWindow = windowInfo.status === "Present";
 
   const handleNavClick = (tab: AppTab) => {
@@ -225,11 +236,11 @@ export function AppShell({
                 {isPresentWindow ? "Present" : "Late"}
               </span>
             </div>
-            <div className="mt-2 font-mono text-[15px] font-medium tabular-nums text-[var(--text-primary)]">
-              {entryTime} → {closingTime}
+            <div className="mt-2 font-mono text-[13px] font-medium tabular-nums text-[var(--text-primary)]">
+              {formatDisplayTime(entryTime, timeFormat, false)} → {formatDisplayTime(closingTime, timeFormat, false)}
             </div>
             <p className="mt-1 text-[12px] text-[var(--text-muted)] tabular-nums">
-              {windowInfo.label}
+              {windowInfo.label} · {tzShort}
             </p>
           </button>
         </nav>
@@ -270,25 +281,31 @@ export function AppShell({
               {TAB_TITLES[activeTab]}
             </h1>
             {activeClass ? (
-              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg surface-card text-[12px] text-[var(--text-secondary)] font-mono tabular-nums truncate max-w-[260px]">
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg surface-card text-[12px] text-[var(--text-secondary)] font-mono tabular-nums truncate max-w-[300px]">
                 <span className="font-sans text-[var(--text-primary)] font-medium truncate">
                   {activeClass.name}
                 </span>
                 <span className="text-[var(--text-muted)]">
-                  {activeClass.entryTime}–{activeClass.closingTime}
+                  {formatDisplayTime(activeClass.entryTime, timeFormat, false)}–{formatDisplayTime(activeClass.closingTime, timeFormat, false)}
                 </span>
               </span>
             ) : null}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 px-3 h-8 rounded-lg surface-card font-mono text-[12px] text-[var(--text-secondary)] tabular-nums">
+            <button
+              type="button"
+              onClick={onToggleTimeFormat}
+              title={`Switch to ${timeFormat === "12h" ? "24-hour" : "12-hour AM/PM"} clock`}
+              className="hidden sm:flex items-center gap-2 px-3 h-8 rounded-lg surface-card hover:bg-[var(--bg-raised)] font-mono text-[12px] text-[var(--text-secondary)] tabular-nums transition-colors cursor-pointer"
+            >
               <span>{clockDate || "--/--/----"}</span>
               <span className="text-[var(--text-muted)]">|</span>
               <span className="text-[var(--text-primary)] font-medium">
-                {clockTime || "--:--:--"}
+                {clockTime ? formatDisplayTime(clockTime, timeFormat, true) : "--:--:--"}
               </span>
-            </div>
+              <span className="text-[var(--accent-ink)] font-medium">{tzShort}</span>
+            </button>
 
             <button
               type="button"

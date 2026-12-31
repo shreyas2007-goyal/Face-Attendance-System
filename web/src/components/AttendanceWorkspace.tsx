@@ -33,7 +33,7 @@ import {
   updateStudent,
 } from "@/lib/db";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "@/lib/settings";
-import { formatDateDMY, formatTimeHMS } from "@/lib/date";
+import { getZonedDateParts } from "@/lib/date";
 import { AppShell } from "@/components/AppShell";
 import { OverviewView } from "@/components/OverviewView";
 import { LiveRecognitionView } from "@/components/LiveRecognitionView";
@@ -97,16 +97,18 @@ export function AttendanceWorkspace() {
     document.documentElement.classList.toggle("dark", loaded.theme === "dark");
 
     void refreshData();
+  }, [refreshData]);
 
+  useEffect(() => {
     const tick = () => {
-      const now = new Date();
-      setClockDate(formatDateDMY(now));
-      setClockTime(formatTimeHMS(now));
+      const parts = getZonedDateParts(settings.timeZone);
+      setClockDate(parts.dmy);
+      setClockTime(parts.hms);
     };
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [refreshData]);
+  }, [settings.timeZone]);
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<RecognitionSettings>) => {
@@ -121,6 +123,12 @@ export function AttendanceWorkspace() {
     },
     []
   );
+
+  const handleToggleTimeFormat = useCallback(() => {
+    handleUpdateSettings({
+      timeFormat: settings.timeFormat === "12h" ? "24h" : "12h",
+    });
+  }, [handleUpdateSettings, settings.timeFormat]);
 
   const handleToggleTheme = useCallback(() => {
     handleUpdateSettings({ theme: settings.theme === "dark" ? "light" : "dark" });
@@ -232,13 +240,13 @@ export function AttendanceWorkspace() {
       confidence?: number;
       source: "webcam" | "photo" | "manual";
     }) => {
-      const res = await markAttendance(input);
+      const res = await markAttendance({ ...input, timeZone: settings.timeZone });
       if (res.created) {
         await refreshData();
       }
       return res;
     },
-    [refreshData]
+    [refreshData, settings.timeZone]
   );
 
   const handleDeleteAttendance = useCallback(async (id: string) => {
@@ -337,6 +345,9 @@ export function AttendanceWorkspace() {
       onTabChange={setActiveTab}
       clockDate={clockDate}
       clockTime={clockTime}
+      timeZone={settings.timeZone}
+      timeFormat={settings.timeFormat}
+      onToggleTimeFormat={handleToggleTimeFormat}
       activeClass={activeClass}
       fallbackEntryTime={settings.entryTime}
       fallbackClosingTime={settings.closingTime}
@@ -355,6 +366,8 @@ export function AttendanceWorkspace() {
           activeClassId={settings.activeClassId}
           fallbackEntryTime={settings.entryTime}
           fallbackClosingTime={settings.closingTime}
+          timeZone={settings.timeZone}
+          timeFormat={settings.timeFormat}
           onNavigate={setActiveTab}
           onSelectClassForScan={handleSelectClassForScan}
           onLoadSample={handleLoadSample}
@@ -384,6 +397,8 @@ export function AttendanceWorkspace() {
           students={students}
           attendance={attendance}
           activeClassId={settings.activeClassId}
+          timeZone={settings.timeZone}
+          timeFormat={settings.timeFormat}
           onAddClass={handleAddClass}
           onUpdateClass={handleUpdateClass}
           onDeleteClass={handleDeleteClass}
@@ -416,6 +431,8 @@ export function AttendanceWorkspace() {
           attendance={attendance}
           fallbackEntryTime={settings.entryTime}
           fallbackClosingTime={settings.closingTime}
+          timeZone={settings.timeZone}
+          timeFormat={settings.timeFormat}
           onMarkManual={handleMarkAttendance}
           onDeleteRecord={handleDeleteAttendance}
           onToast={pushToast}

@@ -1,11 +1,14 @@
 import type { RecognitionSettings } from "@/types/attendance";
-import { isValidHHMM } from "@/lib/date";
+import { isValidHHMM, TIMEZONE_OPTIONS } from "@/lib/date";
 
 const SETTINGS_KEY = "fasr_settings_v1";
+const ALLOWED_TIMEZONES = new Set(TIMEZONE_OPTIONS.map((o) => o.value));
 
 export const DEFAULT_SETTINGS: RecognitionSettings = {
   entryTime: "09:00",
   closingTime: "09:30",
+  timeZone: "Asia/Kolkata",
+  timeFormat: "12h",
   activeClassId: "",
   matchOnlyActiveClass: false,
   distanceThreshold: 0.52,
@@ -33,6 +36,11 @@ export function loadSettings(): RecognitionSettings {
       closingTime: isValidHHMM(parsed.closingTime)
         ? parsed.closingTime
         : DEFAULT_SETTINGS.closingTime,
+      timeZone:
+        typeof parsed.timeZone === "string" && ALLOWED_TIMEZONES.has(parsed.timeZone)
+          ? parsed.timeZone
+          : DEFAULT_SETTINGS.timeZone,
+      timeFormat: parsed.timeFormat === "24h" ? "24h" : "12h",
       activeClassId:
         typeof parsed.activeClassId === "string"
           ? parsed.activeClassId.slice(0, 80)

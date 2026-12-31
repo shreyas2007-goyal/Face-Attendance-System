@@ -436,6 +436,7 @@ export async function markAttendance(input: {
   status: AttendanceStatus;
   date?: string;
   time?: string;
+  timeZone?: string;
   scheduledEntryTime?: string;
   closingTime?: string;
   confidence?: number;
@@ -443,8 +444,9 @@ export async function markAttendance(input: {
   isSample?: boolean;
 }): Promise<MarkAttendanceResult> {
   const db = await openDb();
-  const attendanceDate = input.date ?? formatDateDMY();
-  const attendanceTime = input.time ?? formatTimeHMS();
+  const tz = input.timeZone ?? "Asia/Kolkata";
+  const attendanceDate = input.date ?? formatDateDMY(new Date(), tz);
+  const attendanceTime = input.time ?? formatTimeHMS(new Date(), tz);
   const studentName = input.studentName.trim().slice(0, 120);
   const classId = (input.classId || GENERAL_CLASS_ID).slice(0, 80);
   const className = (input.className || GENERAL_CLASS_NAME).slice(0, 80);

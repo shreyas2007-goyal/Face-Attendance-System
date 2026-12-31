@@ -12,6 +12,8 @@ export type DetectorBackend = "tiny" | "ssd";
 
 export type TinyInputSize = 320 | 416;
 
+export type TimeFormat = "12h" | "24h";
+
 export interface ClassSession {
   id: string;
   name: string;
@@ -69,6 +71,8 @@ export interface AttendanceRecord {
 export interface RecognitionSettings {
   closingTime: string; // fallback cutoff when no class is selected
   entryTime: string; // fallback entry time when no class is selected
+  timeZone: string; // IANA timezone, default "Asia/Kolkata" (IST) or "local"
+  timeFormat: TimeFormat; // "12h" AM/PM or "24h"
   activeClassId: string; // "" = General window
   matchOnlyActiveClass: boolean;
   distanceThreshold: number;
