@@ -24,9 +24,9 @@ const schema = z.object({
 });
 
 export async function PATCH(req: NextRequest) {
-  const session = await getServerSession();
-  if (!session || session.role === "student") {
-    return NextResponse.json({ error: "Permission denied" }, { status: 403 });
+  const session = await getServerSession("admin");
+  if (!session) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) {

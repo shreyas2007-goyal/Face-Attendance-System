@@ -54,6 +54,11 @@ import {
   AdminTeachersPanel,
 } from "@/components/AdminPanels";
 import { StudentPortalView } from "@/components/StudentPortalView";
+import {
+  TeacherReadOnlyClasses,
+  TeacherReadOnlyStudents,
+  TeacherRosterAttendance,
+} from "@/components/TeacherPortalPanels";
 import { FaceCaptureModal } from "@/components/FaceCaptureModal";
 
 interface ToastItem {
@@ -399,20 +404,26 @@ export function AttendanceWorkspace({
       teacherName?: string;
       scheduledEntryTime?: string;
       closingTime?: string;
+      date?: string;
       time?: string;
-      status: AttendanceStatus;
+      status: AttendanceStatus | "Absent";
+      upsert?: boolean;
       confidence?: number;
       source: AttendanceRecord["source"];
     }) => {
-      const res = await apiJson<{ created: boolean; record: AttendanceRecord }>(
-        "/api/attendance",
-        {
-          method: "POST",
-          body: JSON.stringify(input),
-        }
-      );
-      if (res.created) await refreshData();
-      return res;
+      const res = await apiJson<{
+        created: boolean;
+        absent?: boolean;
+        record?: AttendanceRecord;
+      }>("/api/attendance", {
+        method: "POST",
+        body: JSON.stringify(input),
+      });
+      if (res.created || res.absent) await refreshData();
+      return {
+        created: res.created,
+        record: res.record as AttendanceRecord,
+      };
     },
     [refreshData]
   );
@@ -765,7 +776,7 @@ export function AttendanceWorkspace({
         </>
       ) : null}
 
-      {/* TEACHER PORTAL */}
+      {/* TEACHER PORTAL (Read-only master data; Present/Late/Absent toggles allowed) */}
       {effectivePortalMode === "teacher" && activeTeacher ? (
         <>
           {teacherTab === "overview" ? (
@@ -789,22 +800,13 @@ export function AttendanceWorkspace({
           ) : null}
 
           {teacherTab === "classes" ? (
-            <ClassesView
+            <TeacherReadOnlyClasses
               classes={teacherClasses}
               students={students}
               attendance={teacherAttendance}
-              activeClassId={settings.activeClassId}
-              defaultTeacherId={activeTeacher.id}
-              defaultTeacherName={activeTeacher.displayName}
-              defaultEntryTime={activeTeacher.defaultEntryTime || settings.entryTime}
-              defaultClosingTime={activeTeacher.defaultClosingTime || settings.closingTime}
               timeZone={settings.timeZone}
               timeFormat={settings.timeFormat}
-              onAddClass={handleAddClass}
-              onUpdateClass={handleUpdateClass}
-              onDeleteClass={handleDeleteClass}
               onSelectClassForScan={handleSelectClassForScan}
-              onToast={pushToast}
             />
           ) : null}
 
@@ -831,36 +833,52 @@ export function AttendanceWorkspace({
           ) : null}
 
           {teacherTab === "students" ? (
-            <StudentsView
-              classes={teacherClasses}
+            <TeacherReadOnlyStudents
               students={teacherStudents}
+              classes={teacherClasses}
               faceSamples={faceSamples}
-              detector={settings.detector}
-              tinyInputSize={settings.tinyInputSize}
-              captureTarget={settings.captureTarget}
-              onAddStudent={handleAddStudent}
-              onBulkImportStudents={handleBulkImportStudents}
-              onUpdateStudent={handleUpdateStudent}
-              onDeleteStudent={handleDeleteStudent}
-              onSaveFaceSamples={handleSaveFaceSamples}
-              onClearFaceSamples={handleClearFaceSamples}
-              onToast={pushToast}
             />
           ) : null}
 
           {teacherTab === "attendance" ? (
-            <AttendanceView
-              classes={teacherClasses}
-              students={teacherStudents}
-              attendance={teacherAttendance}
-              fallbackEntryTime={activeTeacher.defaultEntryTime || settings.entryTime}
-              fallbackClosingTime={activeTeacher.defaultClosingTime || settings.closingTime}
-              timeZone={settings.timeZone}
-              timeFormat={settings.timeFormat}
-              onMarkManual={handleMarkAttendance}
-              onDeleteRecord={handleDeleteAttendance}
-              onToast={pushToast}
-            />
+            <div className="space-y-8">
+              <TeacherRosterAttendance
+                classes={teacherClasses}
+                students={teacherStudents}
+                attendance={teacherAttendance}
+                timeZone={settings.timeZone}
+                timeFormat={settings.timeFormat}
+                onSetStatus={async ({ student, cls, dateDMY, status }) => {
+                  await handleMarkAttendance({
+                    studentId: student.id,
+                    studentName: student.name,
+                    classId: cls.id,
+                    className: `${cls.name}${cls.section ? ` (${cls.section})` : ""}`,
+                    teacherId: cls.teacherId,
+                    teacherName: cls.teacherName,
+                    scheduledEntryTime: cls.entryTime,
+                    closingTime: cls.closingTime,
+                    date: dateDMY,
+                    status,
+                    upsert: true,
+                    source: "manual",
+                  });
+                  pushToast(`${student.name} marked ${status}`, "success");
+                }}
+              />
+              <AttendanceView
+                classes={teacherClasses}
+                students={teacherStudents}
+                attendance={teacherAttendance}
+                fallbackEntryTime={activeTeacher.defaultEntryTime || settings.entryTime}
+                fallbackClosingTime={activeTeacher.defaultClosingTime || settings.closingTime}
+                timeZone={settings.timeZone}
+                timeFormat={settings.timeFormat}
+                onMarkManual={handleMarkAttendance}
+                onDeleteRecord={handleDeleteAttendance}
+                onToast={pushToast}
+              />
+            </div>
           ) : null}
         </>
       ) : null}

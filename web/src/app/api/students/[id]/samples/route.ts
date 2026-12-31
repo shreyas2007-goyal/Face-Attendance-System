@@ -32,7 +32,10 @@ export async function POST(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await context.params;
-  if (session.role === "student" && id !== session.linkedStudentId) {
+  if (
+    session.role === "teacher" ||
+    (session.role === "student" && id !== session.linkedStudentId)
+  ) {
     return NextResponse.json({ error: "Permission denied" }, { status: 403 });
   }
 
@@ -83,7 +86,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await context.params;
-  if (session.role === "student" && id !== session.linkedStudentId) {
+  if (
+    session.role === "teacher" ||
+    (session.role === "student" && id !== session.linkedStudentId)
+  ) {
     return NextResponse.json({ error: "Permission denied" }, { status: 403 });
   }
   const sql = getSql();

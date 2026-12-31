@@ -19,9 +19,9 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession();
-  if (!session || session.role === "student") {
-    return NextResponse.json({ error: "Permission denied" }, { status: 403 });
+  const session = await getServerSession("admin");
+  if (!session) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
   const { id } = await context.params;
   const parsed = patchSchema.safeParse(await req.json());
@@ -87,9 +87,9 @@ export async function DELETE(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = await getServerSession();
-  if (!session || session.role === "student") {
-    return NextResponse.json({ error: "Permission denied" }, { status: 403 });
+  const session = await getServerSession("admin");
+  if (!session) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
   const { id } = await context.params;
   const sql = getSql();

@@ -20,8 +20,10 @@ const schema = z.object({
   teacherName: z.string().max(100).optional(),
   scheduledEntryTime: z.string().optional(),
   closingTime: z.string().optional(),
+  date: z.string().regex(/^\d{2}-\d{2}-\d{4}$/).optional(),
   time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional(),
-  status: z.enum(["Present", "Late"]).optional(),
+  status: z.enum(["Present", "Late", "Absent"]).optional(),
+  upsert: z.boolean().optional(),
   confidence: z.number().min(0).max(100).optional(),
   source: z.enum(["webcam", "photo", "manual", "student_portal"]),
 });
@@ -91,7 +93,30 @@ export async function POST(req: NextRequest) {
   }
 
   const now = new Date();
-  const attendanceDate = formatDateDMY(now, tz);
+  const attendanceDate =
+    session.role !== "student" && parsed.data.date
+      ? parsed.data.date
+      : formatDateDMY(now, tz);
+
+  // Admin/Teacher marking a student Absent removes any Present/Late row for that date+class
+  if (session.role !== "student" && parsed.data.status === "Absent") {
+    await sql`
+      DELETE FROM attendance
+      WHERE student_name = ${studentName}
+        AND attendance_date = ${attendanceDate}
+        AND class_id = ${classId}
+    `;
+    await recordServerAudit({
+      actorName: session.displayName,
+      actorRole: session.role,
+      action: "attendance_marked",
+      targetName: studentName,
+      details: `${className} · Marked Absent for ${attendanceDate} (${source})`,
+      timeZone: tz,
+    }).catch(() => {});
+    return NextResponse.json({ created: false, absent: true });
+  }
+
   // Students cannot spoof entry time; server uses authoritative clock.
   const attendanceTime =
     session.role !== "student" && source === "manual" && parsed.data.time
@@ -102,7 +127,9 @@ export async function POST(req: NextRequest) {
 
   const deltaMinutes = computeEntryDeltaMinutes(attendanceTime, scheduledEntryTime);
   const status =
-    session.role !== "student" && source === "manual" && parsed.data.status
+    session.role !== "student" &&
+    source === "manual" &&
+    (parsed.data.status === "Present" || parsed.data.status === "Late")
       ? parsed.data.status
       : evaluateAttendanceStatus(closingTime, attendanceTime.slice(0, 5), tz);
 
@@ -114,6 +141,27 @@ export async function POST(req: NextRequest) {
     LIMIT 1
   `;
   if (existing.length > 0) {
+    if (session.role !== "student" && parsed.data.upsert) {
+      const updated = await sql`
+        UPDATE attendance
+        SET status = ${status},
+            attendance_time = ${attendanceTime},
+            delta_minutes = ${deltaMinutes},
+            source = ${source}
+        WHERE id = ${String(existing[0].id)}
+        RETURNING *
+      `;
+      const record = mapAttendanceRow(updated[0] as Record<string, unknown>);
+      await recordServerAudit({
+        actorName: session.displayName,
+        actorRole: session.role,
+        action: "attendance_marked",
+        targetName: record.studentName,
+        details: `${record.className} · Changed to ${record.status} for ${attendanceDate}`,
+        timeZone: tz,
+      }).catch(() => {});
+      return NextResponse.json({ created: true, record });
+    }
     return NextResponse.json({
       created: false,
       record: mapAttendanceRow(existing[0] as Record<string, unknown>),
