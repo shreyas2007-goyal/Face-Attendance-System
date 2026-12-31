@@ -658,7 +658,7 @@ export function FaceCaptureModal({
         {/* Footer */}
         <div className="px-6 py-4 hairline-t flex flex-wrap items-center justify-between gap-3 bg-[var(--bg-sidebar)]">
           <p className="text-[12px] text-[var(--text-muted)]">
-            Stored locally in IndexedDB — camera frames never leave your browser.
+            Saved securely to your campus database — raw video frames are never uploaded.
           </p>
           <div className="flex items-center gap-2">
             {existingSamples.length > 0 && drafts.length > 0 ? (

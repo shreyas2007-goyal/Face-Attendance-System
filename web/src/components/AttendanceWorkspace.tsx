@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
@@ -30,44 +31,16 @@ import type {
   RecognitionSettings,
   SafeUser,
   Student,
+  UserRole,
 } from "@/types/attendance";
-import {
-  addClassSession,
-  addStudent,
-  appendStudentFaceSamples,
-  clearAllData,
-  clearStudentFaceSamples,
-  createTeacherAccount,
-  deleteAttendanceRecord,
-  deleteClassSession,
-  deleteStudent,
-  deleteTeacherAccount,
-  ensureSeeded,
-  getAllAttendance,
-  getAllAuditLogs,
-  getAllClasses,
-  getAllFaceSamples,
-  getAllSafeUsers,
-  getAllStudents,
-  getUserById,
-  importBackup,
-  markAttendance,
-  recordAuditLog,
-  replaceStudentFaceSamples,
-  updateClassSession,
-  updateStudent,
-  updateTeacherAccount,
-  updateUserPassword,
-} from "@/lib/db";
-import { clearSession, loadSession, saveSession } from "@/lib/auth";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "@/lib/settings";
+import type { BootstrapPayload } from "@/lib/server/queries";
+import { saveSettings } from "@/lib/settings";
 import {
   evaluateClassWindow,
   formatDisplayTime,
   getTimeZoneShortLabel,
   getZonedDateParts,
 } from "@/lib/date";
-import { AuthScreen } from "@/components/AuthScreen";
 import { RoleShell, type ShellNavItem } from "@/components/RoleShell";
 import { OverviewView } from "@/components/OverviewView";
 import { LiveRecognitionView } from "@/components/LiveRecognitionView";
@@ -91,10 +64,31 @@ interface ToastItem {
 
 type StudentSection = "classes" | "face" | "attendance" | "profile";
 
-export function AttendanceWorkspace() {
-  const [booting, setBooting] = useState(true);
-  const [currentUser, setCurrentUser] = useState<SafeUser | null>(null);
-  const [portalMode, setPortalMode] = useState<PortalMode>("admin");
+async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error ?? `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export function AttendanceWorkspace({
+  initialData,
+  portalRole,
+}: {
+  initialData: BootstrapPayload;
+  portalRole: UserRole;
+}) {
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<SafeUser>(initialData.user);
+  const [portalMode, setPortalMode] = useState<PortalMode>(portalRole);
   const [adminTab, setAdminTab] = useState<AppTab>("overview");
   const [teacherTab, setTeacherTab] = useState<AppTab>("overview");
   const [studentSection, setStudentSection] = useState<StudentSection>("classes");
@@ -102,13 +96,13 @@ export function AttendanceWorkspace() {
   const [adminPreviewTeacherId, setAdminPreviewTeacherId] = useState<string>("");
   const [adminEnrollStudent, setAdminEnrollStudent] = useState<Student | null>(null);
 
-  const [users, setUsers] = useState<SafeUser[]>([]);
-  const [classes, setClasses] = useState<ClassSession[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [faceSamples, setFaceSamples] = useState<FaceSample[]>([]);
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [settings, setSettings] = useState<RecognitionSettings>(DEFAULT_SETTINGS);
+  const [users, setUsers] = useState<SafeUser[]>(initialData.users);
+  const [classes, setClasses] = useState<ClassSession[]>(initialData.classes);
+  const [students, setStudents] = useState<Student[]>(initialData.students);
+  const [faceSamples, setFaceSamples] = useState<FaceSample[]>(initialData.faceSamples);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>(initialData.attendance);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialData.auditLogs);
+  const [settings, setSettings] = useState<RecognitionSettings>(initialData.settings);
   const [clockDate, setClockDate] = useState("");
   const [clockTime, setClockTime] = useState("");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -126,50 +120,31 @@ export function AttendanceWorkspace() {
 
   const refreshData = useCallback(async () => {
     try {
-      await ensureSeeded();
-      const [uRows, clsRows, stuRows, sampleRows, attRows, logRows] =
-        await Promise.all([
-          getAllSafeUsers(),
-          getAllClasses(),
-          getAllStudents(),
-          getAllFaceSamples(),
-          getAllAttendance(),
-          getAllAuditLogs(),
-        ]);
-      setUsers(uRows);
-      setClasses(clsRows);
-      setStudents(stuRows);
-      setFaceSamples(sampleRows);
-      setAttendance(attRows);
-      setAuditLogs(logRows);
+      const data = await apiJson<BootstrapPayload>("/api/bootstrap");
+      setCurrentUser(data.user);
+      setUsers(data.users);
+      setClasses(data.classes);
+      setStudents(data.students);
+      setFaceSamples(data.faceSamples);
+      setAttendance(data.attendance);
+      setAuditLogs(data.auditLogs);
+      setSettings(data.settings);
+      document.documentElement.classList.toggle("dark", data.settings.theme === "dark");
     } catch (err) {
+      if (err instanceof Error && err.message.includes("401")) {
+        router.replace(`/${portalRole}/login`);
+        return;
+      }
       pushToast(
-        err instanceof Error ? err.message : "Unable to load local database",
+        err instanceof Error ? err.message : "Unable to sync with database",
         "error"
       );
     }
-  }, [pushToast]);
+  }, [portalRole, pushToast, router]);
 
   useEffect(() => {
-    const loaded = loadSettings();
-    setSettings(loaded);
-    document.documentElement.classList.toggle("dark", loaded.theme === "dark");
-
-    void (async () => {
-      await refreshData();
-      const session = loadSession();
-      if (session) {
-        const user = await getUserById(session.userId);
-        if (user) {
-          setCurrentUser(user);
-          setPortalMode(user.role);
-        } else {
-          clearSession();
-        }
-      }
-      setBooting(false);
-    })();
-  }, [refreshData]);
+    document.documentElement.classList.toggle("dark", settings.theme === "dark");
+  }, [settings.theme]);
 
   useEffect(() => {
     const tick = () => {
@@ -192,8 +167,14 @@ export function AttendanceWorkspace() {
         }
         return next;
       });
+      if (currentUser.role !== "student") {
+        void apiJson("/api/settings", {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        }).catch(() => {});
+      }
     },
-    []
+    [currentUser.role]
   );
 
   const handleToggleTimeFormat = useCallback(() => {
@@ -206,46 +187,22 @@ export function AttendanceWorkspace() {
     handleUpdateSettings({ theme: settings.theme === "dark" ? "light" : "dark" });
   }, [handleUpdateSettings, settings.theme]);
 
-  const handleAuthenticated = useCallback(
-    async (user: SafeUser) => {
-      saveSession(user);
-      setCurrentUser(user);
-      setPortalMode(user.role);
-      setAdminTab("overview");
-      setTeacherTab("overview");
-      setStudentSection("classes");
-      await recordAuditLog({
-        actorName: user.displayName,
-        actorRole: user.role,
-        action: "login",
-        details: `Signed into ${user.role} portal (@${user.username})`,
-        timeZone: settings.timeZone,
-      });
-      await refreshData();
-    },
-    [refreshData, settings.timeZone]
-  );
+  const handleSignOut = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    router.replace(`/${portalRole}/login`);
+    router.refresh();
+  }, [portalRole, router]);
 
-  const handleSignOut = useCallback(() => {
-    clearSession();
-    setCurrentUser(null);
-    setAdminPreviewStudentId("");
-    setAdminPreviewTeacherId("");
-    pushToast("Signed out", "info");
-  }, [pushToast]);
-
-  // Strict RBAC guard: only admin may switch portal mode
+  // Strict RBAC guard: only admin can switch views inside /admin
   const effectivePortalMode: PortalMode =
-    currentUser?.role === "admin" ? portalMode : currentUser?.role ?? "student";
+    currentUser.role === "admin" ? portalMode : currentUser.role;
 
   const teachers = useMemo(
     () => users.filter((u) => u.role === "teacher"),
     [users]
   );
 
-  // Determine active teacher context (teacher user sees ONLY themselves; admin can preview any teacher)
   const activeTeacher: SafeUser | null = useMemo(() => {
-    if (!currentUser) return null;
     if (currentUser.role === "teacher") return currentUser;
     if (currentUser.role === "admin" && effectivePortalMode === "teacher") {
       return (
@@ -257,9 +214,7 @@ export function AttendanceWorkspace() {
     return null;
   }, [currentUser, effectivePortalMode, teachers, adminPreviewTeacherId]);
 
-  // Determine active student context (student user locked STRICTLY to linkedStudentId; admin can preview any student)
   const activeStudentRecord: Student | null = useMemo(() => {
-    if (!currentUser) return null;
     if (currentUser.role === "student") {
       return students.find((s) => s.id === currentUser.linkedStudentId) ?? null;
     }
@@ -273,7 +228,6 @@ export function AttendanceWorkspace() {
     return null;
   }, [currentUser, effectivePortalMode, students, adminPreviewStudentId]);
 
-  // Strict teacher-scoped classes / students / attendance
   const teacherClasses = useMemo(() => {
     if (!activeTeacher) return [];
     if (activeTeacher.role === "admin") return classes;
@@ -304,81 +258,35 @@ export function AttendanceWorkspace() {
     );
   }, [activeTeacher, attendance, teacherClassIds]);
 
-  // Mutations with Audit Logging
   const handleAddClass = useCallback(
     async (input: Omit<ClassSession, "id" | "createdAt">) => {
-      if (!currentUser || currentUser.role === "student") {
-        throw new Error("Permission denied");
-      }
-      const ownerId =
-        currentUser.role === "teacher" ? currentUser.id : input.teacherId;
-      const ownerName =
-        currentUser.role === "teacher" ? currentUser.displayName : input.teacherName;
-      const created = await addClassSession({
-        ...input,
-        teacherId: ownerId,
-        teacherName: ownerName,
-      });
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "class_created",
-        targetName: created.name,
-        details: `${created.code || "Class"} · Sec ${created.section || "—"} · ${formatDisplayTime(created.entryTime, settings.timeFormat, false)} → ${formatDisplayTime(created.closingTime, settings.timeFormat, false)} · Teacher ${created.teacherName}`,
-        timeZone: settings.timeZone,
+      const data = await apiJson<{ classSession: ClassSession }>("/api/classes", {
+        method: "POST",
+        body: JSON.stringify(input),
       });
       await refreshData();
-      return created;
+      return data.classSession;
     },
-    [currentUser, refreshData, settings.timeFormat, settings.timeZone]
+    [refreshData]
   );
 
   const handleUpdateClass = useCallback(
     async (cls: ClassSession) => {
-      if (!currentUser || currentUser.role === "student") {
-        throw new Error("Permission denied");
-      }
-      if (currentUser.role === "teacher" && cls.teacherId !== currentUser.id) {
-        throw new Error("You can only edit your own classes");
-      }
-      await updateClassSession(cls);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "class_updated",
-        targetName: cls.name,
-        details: `Updated window ${formatDisplayTime(cls.entryTime, settings.timeFormat, false)} → ${formatDisplayTime(cls.closingTime, settings.timeFormat, false)} · Room ${cls.room || "—"}`,
-        timeZone: settings.timeZone,
+      await apiJson(`/api/classes/${cls.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(cls),
       });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeFormat, settings.timeZone]
+    [refreshData]
   );
 
   const handleDeleteClass = useCallback(
     async (id: string) => {
-      if (!currentUser || currentUser.role === "student") return;
-      const target = classes.find((c) => c.id === id);
-      if (
-        currentUser.role === "teacher" &&
-        target &&
-        target.teacherId !== currentUser.id
-      ) {
-        pushToast("Cannot delete another teacher's class", "error");
-        return;
-      }
-      await deleteClassSession(id);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "class_deleted",
-        targetName: target?.name,
-        details: `Deleted class ${target?.name ?? id}`,
-        timeZone: settings.timeZone,
-      });
+      await apiJson(`/api/classes/${id}`, { method: "DELETE" });
       await refreshData();
     },
-    [classes, currentUser, pushToast, refreshData, settings.timeZone]
+    [refreshData]
   );
 
   const handleAddStudent = useCallback(
@@ -388,64 +296,33 @@ export function AttendanceWorkspace() {
         "id" | "createdAt" | "registeredByName" | "registeredByRole"
       > & { loginPassword?: string }
     ) => {
-      if (!currentUser || currentUser.role === "student") {
-        throw new Error("Permission denied");
-      }
-      const created = await addStudent({
-        ...input,
-        registeredByName: currentUser.displayName,
-        registeredByRole: currentUser.role,
-        registeredById: currentUser.id,
-      });
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "student_registered",
-        targetName: created.name,
-        details: `Reg ${created.registration} · Roll ${created.roll}${created.department ? ` · ${created.department}` : ""}${created.branch ? ` · ${created.branch}` : ""}${created.section ? ` · Sec ${created.section}` : ""}${created.batch ? ` · ${created.batch}` : ""}${input.loginPassword ? " · Login issued" : ""}`,
-        timeZone: settings.timeZone,
+      const data = await apiJson<{ student: Student }>("/api/students", {
+        method: "POST",
+        body: JSON.stringify(input),
       });
       await refreshData();
-      return created;
+      return data.student;
     },
-    [currentUser, refreshData, settings.timeZone]
+    [refreshData]
   );
 
   const handleUpdateStudent = useCallback(
     async (student: Student) => {
-      if (!currentUser || currentUser.role === "student") {
-        throw new Error("Permission denied");
-      }
-      await updateStudent(student);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "student_updated",
-        targetName: student.name,
-        details: `Updated Reg ${student.registration} · Roll ${student.roll}`,
-        timeZone: settings.timeZone,
+      await apiJson(`/api/students/${student.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(student),
       });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeZone]
+    [refreshData]
   );
 
   const handleDeleteStudent = useCallback(
     async (id: string) => {
-      if (!currentUser || currentUser.role === "student") return;
-      const target = students.find((s) => s.id === id);
-      await deleteStudent(id);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "student_deleted",
-        targetName: target?.name,
-        details: `Deleted student ${target?.registration ?? id}`,
-        timeZone: settings.timeZone,
-      });
+      await apiJson(`/api/students/${id}`, { method: "DELETE" });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeZone, students]
+    [refreshData]
   );
 
   const handleSaveFaceSamples = useCallback(
@@ -454,55 +331,34 @@ export function AttendanceWorkspace() {
       samples: Array<{ descriptor: number[]; thumbnail: string; poseLabel: string }>,
       mode: "replace" | "append"
     ) => {
-      if (!currentUser) return;
-      // Students may ONLY update their own face dataset
-      if (currentUser.role === "student" && studentId !== currentUser.linkedStudentId) {
-        throw new Error("Permission denied");
-      }
-      if (mode === "replace") {
-        await replaceStudentFaceSamples(studentId, samples);
-      } else {
-        await appendStudentFaceSamples(studentId, samples);
-      }
-      const stu = students.find((s) => s.id === studentId);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "face_enrolled",
-        targetName: stu?.name ?? studentId,
-        details: `${mode === "replace" ? "Replaced" : "Appended"} ${samples.length} face crops (224×224)`,
-        timeZone: settings.timeZone,
+      await apiJson(`/api/students/${studentId}/samples`, {
+        method: "POST",
+        body: JSON.stringify({ samples, mode }),
       });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeZone, students]
+    [refreshData]
   );
 
   const handleClearFaceSamples = useCallback(
     async (studentId: string) => {
-      if (!currentUser) return;
-      if (currentUser.role === "student" && studentId !== currentUser.linkedStudentId) {
-        throw new Error("Permission denied");
-      }
-      await clearStudentFaceSamples(studentId);
+      await apiJson(`/api/students/${studentId}/samples`, {
+        method: "DELETE",
+      });
       await refreshData();
     },
-    [currentUser, refreshData]
+    [refreshData]
   );
 
   const handleJoinClass = useCallback(
     async (studentId: string, classId: string) => {
-      if (!currentUser) return;
-      if (currentUser.role === "student" && studentId !== currentUser.linkedStudentId) {
-        throw new Error("Permission denied");
-      }
-      const stu = students.find((s) => s.id === studentId);
-      if (!stu) return;
-      const nextIds = Array.from(new Set([...(stu.classIds ?? []), classId]));
-      await updateStudent({ ...stu, classIds: nextIds });
+      await apiJson("/api/students/join-class", {
+        method: "POST",
+        body: JSON.stringify({ studentId, classId }),
+      });
       await refreshData();
     },
-    [currentUser, refreshData, students]
+    [refreshData]
   );
 
   const handleMarkAttendance = useCallback(
@@ -520,157 +376,89 @@ export function AttendanceWorkspace() {
       confidence?: number;
       source: AttendanceRecord["source"];
     }) => {
-      const cls = classes.find((c) => c.id === input.classId);
-      const res = await markAttendance({
-        ...input,
-        teacherId: input.teacherId ?? cls?.teacherId,
-        teacherName: input.teacherName ?? cls?.teacherName,
-        timeZone: settings.timeZone,
-      });
-      if (res.created && currentUser) {
-        await recordAuditLog({
-          actorName: currentUser.displayName,
-          actorRole: currentUser.role,
-          action: "attendance_marked",
-          targetName: res.record.studentName,
-          details: `${res.record.className} · ${res.record.status} at ${formatDisplayTime(res.record.attendanceTime, settings.timeFormat, true)} (${input.source})`,
-          timeZone: settings.timeZone,
-        });
-        await refreshData();
-      }
+      const res = await apiJson<{ created: boolean; record: AttendanceRecord }>(
+        "/api/attendance",
+        {
+          method: "POST",
+          body: JSON.stringify(input),
+        }
+      );
+      if (res.created) await refreshData();
       return res;
     },
-    [classes, currentUser, refreshData, settings.timeFormat, settings.timeZone]
+    [refreshData]
   );
 
   const handleDeleteAttendance = useCallback(
     async (id: string) => {
-      if (!currentUser || currentUser.role === "student") return;
-      await deleteAttendanceRecord(id);
+      await apiJson(`/api/attendance/${id}`, { method: "DELETE" });
       await refreshData();
     },
-    [currentUser, refreshData]
+    [refreshData]
   );
 
   const handleCreateTeacher = useCallback(
-    async (input: Parameters<typeof createTeacherAccount>[0]) => {
-      if (currentUser?.role !== "admin") throw new Error("Admin access required");
-      const created = await createTeacherAccount(input);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: "admin",
-        action: "teacher_created",
-        targetName: created.displayName,
-        details: `@${created.username} · Default ${formatDisplayTime(created.defaultEntryTime || "09:00", settings.timeFormat, false)} → ${formatDisplayTime(created.defaultClosingTime || "09:15", settings.timeFormat, false)}`,
-        timeZone: settings.timeZone,
+    async (input: {
+      username: string;
+      password: string;
+      displayName: string;
+      department: string;
+      defaultEntryTime: string;
+      defaultClosingTime: string;
+    }) => {
+      await apiJson("/api/teachers", {
+        method: "POST",
+        body: JSON.stringify(input),
       });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeFormat, settings.timeZone]
+    [refreshData]
   );
 
   const handleUpdateTeacher = useCallback(
-    async (input: Parameters<typeof updateTeacherAccount>[0]) => {
-      if (
-        !currentUser ||
-        (currentUser.role !== "admin" && currentUser.id !== input.id)
-      ) {
-        throw new Error("Permission denied");
-      }
-      const updated = await updateTeacherAccount(input);
-      if (currentUser.id === updated.id) setCurrentUser(updated);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: currentUser.role,
-        action: "teacher_updated",
-        targetName: updated.displayName,
-        details: `Schedule ${formatDisplayTime(updated.defaultEntryTime || "09:00", settings.timeFormat, false)} → ${formatDisplayTime(updated.defaultClosingTime || "09:15", settings.timeFormat, false)}`,
-        timeZone: settings.timeZone,
+    async (input: {
+      id: string;
+      displayName: string;
+      department: string;
+      defaultEntryTime: string;
+      defaultClosingTime: string;
+      newPassword?: string;
+    }) => {
+      await apiJson(`/api/teachers/${input.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(input),
       });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeFormat, settings.timeZone]
+    [refreshData]
   );
 
   const handleDeleteTeacher = useCallback(
     async (id: string) => {
-      if (currentUser?.role !== "admin") return;
-      const target = teachers.find((t) => t.id === id);
-      await deleteTeacherAccount(id);
-      await recordAuditLog({
-        actorName: currentUser.displayName,
-        actorRole: "admin",
-        action: "teacher_deleted",
-        targetName: target?.displayName,
-        details: `Removed teacher @${target?.username ?? id}`,
-        timeZone: settings.timeZone,
-      });
+      await apiJson(`/api/teachers/${id}`, { method: "DELETE" });
       await refreshData();
     },
-    [currentUser, refreshData, settings.timeZone, teachers]
+    [refreshData]
   );
 
   const handleResetAll = useCallback(async () => {
-    if (currentUser?.role !== "admin") return;
-    await clearAllData();
+    await apiJson("/api/admin/reset", { method: "POST" });
     await refreshData();
-    pushToast("All attendance, class, and student records cleared (accounts kept)", "info");
-  }, [currentUser, pushToast, refreshData]);
+    pushToast(
+      "Operational records cleared (admin & faculty accounts kept)",
+      "info"
+    );
+  }, [pushToast, refreshData]);
 
-  const handleImportBackup = useCallback(
-    async (rawJson: string) => {
-      if (currentUser?.role !== "admin") throw new Error("Admin access required");
-      const stats = await importBackup(rawJson);
-      await refreshData();
-      pushToast(
-        `Imported ${stats.classes} classes, ${stats.students} students, ${stats.faceSamples} crops, and ${stats.attendance} logs`,
-        "success"
-      );
-    },
-    [currentUser, pushToast, refreshData]
-  );
+  const handleChangePassword = useCallback(async (newPassword: string) => {
+    await apiJson("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ newPassword }),
+    });
+  }, []);
 
   const tzShort = getTimeZoneShortLabel(settings.timeZone);
 
-  if (booting) {
-    return (
-      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-muted)] flex items-center justify-center text-[13px]">
-        Loading workspace
-      </div>
-    );
-  }
-
-  if (!currentUser) {
-    return (
-      <>
-        <AuthScreen
-          clockDate={clockDate}
-          clockTime={clockTime}
-          timeFormat={settings.timeFormat}
-          timeZone={settings.timeZone}
-          tzLabel={tzShort}
-          theme={settings.theme}
-          onToggleTheme={handleToggleTheme}
-          onAuthenticated={handleAuthenticated}
-          onToast={pushToast}
-        />
-        {toasts.length > 0 ? (
-          <div className="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 w-full max-w-sm px-4 sm:px-0">
-            {toasts.map((toast) => (
-              <div
-                key={toast.id}
-                className="px-3.5 py-2.5 rounded-xl surface-card shadow-md flex items-center gap-2.5 text-[13px] text-[var(--text-primary)]"
-              >
-                <span className="flex-1">{toast.message}</span>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </>
-    );
-  }
-
-  // Build role-isolated navigation items
   let navItems: ShellNavItem[] = [];
   let activeNavId = "";
   let onNavChange: (id: string) => void = () => {};
@@ -707,7 +495,7 @@ export function AttendanceWorkspace() {
     const tEntry = activeTeacher?.defaultEntryTime || settings.entryTime;
     const tClose = activeTeacher?.defaultClosingTime || settings.closingTime;
     const win = evaluateClassWindow(tEntry, tClose, settings.timeZone);
-    contextChip = `${activeTeacher?.displayName ?? "Teacher"} · ${formatDisplayTime(tEntry, settings.timeFormat, false)}–${formatDisplayTime(tClose, settings.timeFormat, false)}`;
+    contextChip = `${activeTeacher?.displayName ?? "Faculty"} · ${formatDisplayTime(tEntry, settings.timeFormat, false)}–${formatDisplayTime(tClose, settings.timeFormat, false)}`;
     sidebarCard = (
       <div className="space-y-3">
         {currentUser.role === "admin" && teachers.length > 0 ? (
@@ -807,7 +595,7 @@ export function AttendanceWorkspace() {
       onToggleTimeFormat={handleToggleTimeFormat}
       theme={settings.theme}
       onToggleTheme={handleToggleTheme}
-      onSignOut={handleSignOut}
+      onSignOut={() => void handleSignOut()}
     >
       {/* ADMIN PORTAL */}
       {effectivePortalMode === "admin" && currentUser.role === "admin" ? (
@@ -934,7 +722,9 @@ export function AttendanceWorkspace() {
               attendanceCount={attendance.length}
               hasSampleData={false}
               onUpdateSettings={handleUpdateSettings}
-              onImportBackup={handleImportBackup}
+              onImportBackup={async () => {
+                pushToast("Use the portal forms to add live records to Postgres", "info");
+              }}
               onResetAll={handleResetAll}
               onToast={pushToast}
             />
@@ -942,7 +732,7 @@ export function AttendanceWorkspace() {
         </>
       ) : null}
 
-      {/* TEACHER PORTAL (Strictly scoped to activeTeacher) */}
+      {/* TEACHER PORTAL */}
       {effectivePortalMode === "teacher" && activeTeacher ? (
         <>
           {teacherTab === "overview" ? (
@@ -1041,7 +831,7 @@ export function AttendanceWorkspace() {
         </>
       ) : null}
 
-      {/* STUDENT PORTAL (Strictly scoped to activeStudentRecord) */}
+      {/* STUDENT PORTAL */}
       {effectivePortalMode === "student" ? (
         <StudentPortalView
           section={studentSection}
@@ -1064,7 +854,7 @@ export function AttendanceWorkspace() {
           onMarkSelfAttendance={handleMarkAttendance}
           onSaveFaceSamples={handleSaveFaceSamples}
           onClearFaceSamples={handleClearFaceSamples}
-          onChangePassword={(pwd) => updateUserPassword(currentUser.id, pwd)}
+          onChangePassword={handleChangePassword}
           onToast={pushToast}
         />
       ) : null}

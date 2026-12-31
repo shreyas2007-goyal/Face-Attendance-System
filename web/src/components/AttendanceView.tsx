@@ -19,7 +19,7 @@ import {
   getTimeZoneShortLabel,
   isoToDMY,
 } from "@/lib/date";
-import { GENERAL_CLASS_ID, GENERAL_CLASS_NAME } from "@/lib/db";
+import { GENERAL_CLASS_ID, GENERAL_CLASS_NAME } from "@/lib/constants";
 
 interface AttendanceViewProps {
   classes: ClassSession[];

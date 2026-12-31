@@ -1,24 +1,20 @@
 # Face Attendance System Recognizer — Web UI
 
-Web interface for the Python **Face Attendance System** (`shreyas2007-goyal/Face-Attendance-System`), built with Next.js App Router, TypeScript, Tailwind CSS v4, Recharts, Lucide icons, and `@vladmandic/face-api`.
+Production web interface for the Python **Face Attendance System** (`shreyas2007-goyal/Face-Attendance-System`), backed by **Neon Serverless Postgres** with separate role-based login portals and server-side authentication.
 
-## Role-Based Views
+## Separate Login Portals
 
-- **Admin** — Manages students (registration details, registrar, face samples, attendance history), faculty accounts with individual entry and late cutoff schedules, all classes, attendance logs, the activity log, and local backups. Can switch into Teacher and Student views for review.
-- **Teacher** — Scoped to the logged-in faculty member's own classes, students, and attendance records. Supports per-class entry and late cutoff times, live/projector webcam scanning with optional PIN lock, manual entries, student provisioning, and CSV export.
-- **Student** — Scoped strictly to the logged-in student's profile, enrolled classes, Face ID dataset, and personal attendance history. Supports face verification check-in via webcam or uploaded photo.
+Each role has its own dedicated login page and server-protected workspace:
 
-## Authentication & Privacy
+- **Landing Portal Selector (`/`)** — Choose Student, Faculty, or Admin sign-in
+- **Student Portal (`/student/login` → `/student`)** — Strictly accepts student credentials. View enrolled classes, join available classes, enroll Face ID (20 multi-angle photos by default), mark verified attendance, view personal history & CSV, and update password.
+- **Faculty Portal (`/teacher/login` → `/teacher`)** — Strictly accepts faculty credentials. Scoped to the faculty member's own classes, students, and attendance records, with per-class entry/cutoff schedules, live/projector webcam scanning, manual marking, student provisioning, and CSV export.
+- **Admin Portal (`/admin/login` → `/admin`)** — Strictly accepts administrator credentials. Manages faculty accounts and default cutoffs, student directory, all classes, attendance logs, activity log, global settings, and Postgres backups.
 
-- Accounts are verified locally using salted **PBKDF2-HMAC-SHA-256 (100,000 iterations)** hashes via the Web Crypto API.
-- Sign-in credentials are not exposed in the UI or stored as plaintext in source code. Public student self-registration is disabled; accounts are provisioned by administrators or faculty.
-- Repeated failed sign-in attempts trigger a temporary 30-second lockout.
-- **Storage Note:** This deployment stores accounts, face embeddings, and attendance records inside the browser's IndexedDB with zero external server uploads. For multi-device campus enforcement with centralized auth, connect a backend database and auth service (e.g., Supabase, Neon Postgres, or Firebase Auth).
+## Architecture & Security
 
-## Key Features
-
-- **Standard Time (IST `Asia/Kolkata`)** live clock with instant **12h AM/PM ↔ 24h** toggle
-- **Class-wise Schedules & Entry Delta** with duplicate attendance prevention per student, class, and date
-- **Multi-Angle Face Enrollment** capturing 20 photos by default (`20 | 35 | 50`) with face quality filtering
-- **Projector / Fullscreen Classroom Scanner** (`P` shortcut) with adaptive detection (`Tiny 320px/416px` or `SSD MobileNetV1`), optional confirmation chime, and optional **4-digit SHA-256 PIN lock**
-- **Formula-Safe CSV Export** for attendance records and student rosters
+- **Real Database:** Neon Serverless Postgres (`@neondatabase/serverless`) with parameterized SQL queries, schema initialized via `scripts/init-db.mjs` with zero fake students, classes, or attendance logs.
+- **Server-Side Sessions & RBAC:** Random opaque tokens stored as SHA-256 hashes in the `sessions` table and delivered via `HttpOnly; SameSite=Lax; Secure` cookies. Every API route verifies the session and role strictly on the server.
+- **Password Hashing & Lockout:** Salted **PBKDF2-HMAC-SHA-256 (100,000 iterations)** verified with `crypto.timingSafeEqual`. Failed sign-in attempts are tracked in Postgres (`login_attempts`) with a 30-second lockout after 5 failures.
+- **Authoritative Server Clock:** Student check-ins compute `Present`/`Late` status and arrival delta on the server against the class's database entry/cutoff window. Duplicate attendance per student, class, and date is prevented by a Postgres `UNIQUE` constraint.
+- **Closed Provisioning:** Public student self-registration is disabled. Accounts are provisioned by administrators or faculty.

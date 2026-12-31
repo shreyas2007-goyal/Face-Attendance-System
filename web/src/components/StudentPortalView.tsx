@@ -512,7 +512,7 @@ export function StudentPortalView({
                 My face ID
               </h2>
               <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-                Your 224×224 crops and 128-D descriptors stay inside this browser&apos;s local database
+                Your 224×224 crops and 128-D descriptors are stored securely for class check-ins
               </p>
             </div>
             <button

@@ -42,7 +42,7 @@ import {
   getTimeZoneShortLabel,
   getZonedDateParts,
 } from "@/lib/date";
-import { GENERAL_CLASS_ID, GENERAL_CLASS_NAME } from "@/lib/db";
+import { GENERAL_CLASS_ID, GENERAL_CLASS_NAME } from "@/lib/constants";
 import { playFeedbackTone, verifyPin } from "@/lib/kiosk-utils";
 
 interface LiveRecognitionViewProps {

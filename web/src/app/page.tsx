@@ -1,5 +1,5 @@
-import { AttendanceWorkspace } from "@/components/AttendanceWorkspace";
+import { PortalLandingClient } from "@/components/PortalLandingClient";
 
 export default function HomePage() {
-  return <AttendanceWorkspace />;
+  return <PortalLandingClient />;
 }

@@ -10,11 +10,9 @@ import {
   Lock,
   Shield,
   Trash2,
-  Upload,
 } from "lucide-react";
 import type { RecognitionSettings } from "@/types/attendance";
 import { downloadJson } from "@/lib/csv";
-import { exportBackup } from "@/lib/db";
 import { hashPin } from "@/lib/kiosk-utils";
 import { formatDisplayTime, getZonedDateParts, TIMEZONE_OPTIONS } from "@/lib/date";
 
@@ -72,9 +70,15 @@ export function EngineSettingsView({
   };
 
   const handleExportJson = async () => {
-    const payload = await exportBackup();
-    downloadJson(payload, "face_attendance_backup_v2.json");
-    onToast("Exported IndexedDB v2 backup JSON", "success");
+    try {
+      const res = await fetch("/api/admin/export");
+      if (!res.ok) throw new Error("Export failed");
+      const payload = await res.json();
+      downloadJson(payload, "face_attendance_postgres_backup.json");
+      onToast("Exported Postgres backup JSON", "success");
+    } catch {
+      onToast("Unable to export database backup", "error");
+    }
   };
 
   const handleImportFile = async (file: File | undefined) => {
@@ -335,7 +339,7 @@ export function EngineSettingsView({
               style={{ color: "var(--status-present)" }}
             />
             <span>
-              Biometric privacy: neural models load from this app&apos;s own origin. Camera frames, 224×224 crops, and 128-D descriptors stay inside IndexedDB
+              Biometric privacy: neural models load from this app&apos;s own origin. Only validated 224×224 face crops and 128-D descriptors are stored in your private Postgres database
             </span>
           </div>
         </section>
@@ -403,7 +407,7 @@ export function EngineSettingsView({
           <section className="p-5 rounded-xl surface-card space-y-5">
             <div className="flex items-center justify-between">
               <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
-                Local database & backups
+                Cloud database & backups
               </h3>
               <Database className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
             </div>
@@ -455,14 +459,6 @@ export function EngineSettingsView({
                   e.target.value = "";
                 }}
               />
-              <button
-                type="button"
-                onClick={() => importInputRef.current?.click()}
-                className="h-9 px-3.5 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[13px] font-medium text-[var(--text-primary)] inline-flex items-center gap-2 cursor-pointer"
-              >
-                <Upload className="w-4 h-4 text-[var(--text-muted)]" strokeWidth={1.5} />
-                <span>Import JSON</span>
-              </button>
 
               {hasSampleData && onClearSample ? (
                 <button
@@ -486,10 +482,10 @@ export function EngineSettingsView({
             <div className="pt-4 hairline-t flex items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-medium text-[var(--text-primary)]">
-                  Reset local storage
+                  Reset operational records
                 </div>
                 <div className="text-[12px] text-[var(--text-muted)]">
-                  Deletes all classes, students, embeddings, and logs
+                  Clears classes, students, face samples, and logs (keeps admin & faculty logins)
                 </div>
               </div>
               {confirmReset ? (
