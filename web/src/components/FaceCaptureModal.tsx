@@ -191,7 +191,7 @@ export function FaceCaptureModal({
             ctx.clearRect(0, 0, overlay.width, overlay.height);
             for (const f of faces) {
               const mx = video.videoWidth - f.x - f.width;
-              ctx.strokeStyle = faces.length === 1 ? "#10B981" : "#F59E0B";
+              ctx.strokeStyle = faces.length === 1 ? "#22C55E" : "#EA580C";
               ctx.lineWidth = 2.5;
               ctx.strokeRect(mx, f.y, f.width, f.height);
             }
@@ -353,7 +353,7 @@ export function FaceCaptureModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/65 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="capture-modal-title"
@@ -441,7 +441,7 @@ export function FaceCaptureModal({
             {sourceMode === "webcam" ? (
               <div className="space-y-3">
                 <div className="viewfinder-bracket">
-                  <div className="viewfinder-bracket-bottom relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-slate-950 border border-[var(--border-hairline)]">
+                  <div className="viewfinder-bracket-bottom relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#0E0D0C] border border-[var(--border-hairline)]">
                     <video
                       ref={videoRef}
                       playsInline
@@ -455,26 +455,26 @@ export function FaceCaptureModal({
                     {!cameraActive ? (
                       <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6">
                         <Camera
-                          className="w-8 h-8 text-slate-500 mb-3"
+                          className="w-8 h-8 text-[#9A9186] mb-3"
                           strokeWidth={1.5}
                         />
-                        <div className="text-[14px] font-medium text-slate-200">
+                        <div className="text-[14px] font-medium text-[#F5F0E8]">
                           Webcam inactive
                         </div>
-                        <p className="mt-1 text-[12px] text-slate-400 max-w-xs">
-                          Start the camera to capture multi-angle face crops resized to 224×224, just like add_face.py.
+                        <p className="mt-1 text-[12px] text-[#CFC7BC] max-w-xs">
+                          Start the camera to capture clear multi-angle face photos resized to 224×224
                         </p>
                       </div>
                     ) : null}
                     {modelLoading ? (
-                      <div className="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center p-6 text-center">
-                        <Loader2 className="w-6 h-6 text-[var(--accent)] animate-spin mb-3" />
-                        <div className="text-[13px] font-medium text-white">
+                      <div className="absolute inset-0 bg-[#0E0D0C]/85 flex flex-col items-center justify-center p-6 text-center">
+                        <Loader2 className="w-6 h-6 text-[#6EE7B7] animate-spin mb-3" />
+                        <div className="text-[13px] font-medium text-[#F5F0E8]">
                           {modelLabel}
                         </div>
-                        <div className="mt-3 w-52 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div className="mt-3 w-52 h-1.5 rounded-full bg-[#24211E] overflow-hidden">
                           <div
-                            className="h-full bg-[var(--accent)] transition-[width] duration-200"
+                            className="h-full bg-[#166534] transition-[width] duration-200"
                             style={{ width: `${modelProgress}%` }}
                           />
                         </div>
@@ -500,7 +500,7 @@ export function FaceCaptureModal({
                         type="button"
                         disabled={drafts.length >= target}
                         onClick={() => setCapturing(true)}
-                        className="h-9 px-4 rounded-lg bg-[#047857] hover:bg-[#065F46] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="h-9 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F3F22] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <Camera className="w-4 h-4" strokeWidth={1.5} />
                         <span>Start capturing</span>
@@ -517,7 +517,7 @@ export function FaceCaptureModal({
                     <button
                       type="button"
                       onClick={() => setCapturing(false)}
-                      className="h-9 px-4 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                      className="h-9 px-4 rounded-lg bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Square className="w-3.5 h-3.5 fill-current" strokeWidth={1.5} />
                       <span>Pause capture</span>
@@ -592,7 +592,7 @@ export function FaceCaptureModal({
                 />
               </div>
               <p className="text-[12px] text-[var(--text-muted)]">
-                20 multi-angle photos (4 per pose) are captured by default for higher accuracy; choose 50 to match the full Python dataset
+                20 multi-angle photos (4 per pose) are captured by default for reliable matching
               </p>
             </div>
 
@@ -640,7 +640,7 @@ export function FaceCaptureModal({
                   {drafts.map((sample, idx) => (
                     <div
                       key={`${sample.poseLabel}-${idx}`}
-                      className="aspect-square rounded-md overflow-hidden border border-[var(--border-hairline)] bg-slate-900"
+                      className="aspect-square rounded-md overflow-hidden border border-[var(--border-hairline)] bg-[#1A1816]"
                     >
                       <img
                         src={sample.thumbnail}

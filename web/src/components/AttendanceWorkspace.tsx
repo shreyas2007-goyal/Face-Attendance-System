@@ -386,7 +386,7 @@ export function AttendanceWorkspace() {
       input: Omit<
         Student,
         "id" | "createdAt" | "registeredByName" | "registeredByRole"
-      >
+      > & { loginPassword?: string }
     ) => {
       if (!currentUser || currentUser.role === "student") {
         throw new Error("Permission denied");
@@ -402,7 +402,7 @@ export function AttendanceWorkspace() {
         actorRole: currentUser.role,
         action: "student_registered",
         targetName: created.name,
-        details: `Reg ${created.registration} · Roll ${created.roll}${created.department ? ` · ${created.department}` : ""}${created.branch ? ` · ${created.branch}` : ""}${created.section ? ` · Sec ${created.section}` : ""}${created.batch ? ` · ${created.batch}` : ""}`,
+        details: `Reg ${created.registration} · Roll ${created.roll}${created.department ? ` · ${created.department}` : ""}${created.branch ? ` · ${created.branch}` : ""}${created.section ? ` · Sec ${created.section}` : ""}${created.batch ? ` · ${created.batch}` : ""}${input.loginPassword ? " · Login issued" : ""}`,
         timeZone: settings.timeZone,
       });
       await refreshData();
@@ -635,7 +635,7 @@ export function AttendanceWorkspace() {
   if (booting) {
     return (
       <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-muted)] flex items-center justify-center text-[13px]">
-        Initializing attendance workspace
+        Loading workspace
       </div>
     );
   }
@@ -680,30 +680,30 @@ export function AttendanceWorkspace() {
 
   if (effectivePortalMode === "admin") {
     navItems = [
-      { id: "overview", label: "Admin overview", icon: LayoutDashboard },
-      { id: "students", label: "All students", icon: Users, count: students.length },
-      { id: "teachers", label: "Teachers & cutoffs", icon: UserCheck, count: teachers.length },
-      { id: "classes", label: "All classes", icon: BookOpen, count: classes.length },
-      { id: "attendance", label: "All attendance", icon: ClipboardList },
-      { id: "audit", label: "Audit log", icon: FileSearch, count: auditLogs.length },
-      { id: "recognize", label: "Global scanner", icon: Camera },
-      { id: "settings", label: "Engine & settings", icon: Settings2 },
+      { id: "overview", label: "Overview", icon: LayoutDashboard },
+      { id: "students", label: "Students", icon: Users, count: students.length },
+      { id: "teachers", label: "Faculty", icon: UserCheck, count: teachers.length },
+      { id: "classes", label: "Classes", icon: BookOpen, count: classes.length },
+      { id: "attendance", label: "Attendance", icon: ClipboardList },
+      { id: "audit", label: "Activity log", icon: FileSearch, count: auditLogs.length },
+      { id: "recognize", label: "Live scanner", icon: Camera },
+      { id: "settings", label: "Settings", icon: Settings2 },
     ];
     activeNavId = adminTab;
     onNavChange = (id) => setAdminTab(id as AppTab);
-    pageTitle = navItems.find((n) => n.id === adminTab)?.label ?? "Admin overview";
-    contextChip = "Full access";
+    pageTitle = navItems.find((n) => n.id === adminTab)?.label ?? "Overview";
+    contextChip = undefined;
   } else if (effectivePortalMode === "teacher") {
     navItems = [
-      { id: "overview", label: "My dashboard", icon: LayoutDashboard },
+      { id: "overview", label: "Dashboard", icon: LayoutDashboard },
       { id: "classes", label: "My classes", icon: BookOpen, count: teacherClasses.length },
       { id: "recognize", label: "Live scanner", icon: Camera },
-      { id: "students", label: "My students", icon: Users, count: teacherStudents.length },
+      { id: "students", label: "Students", icon: Users, count: teacherStudents.length },
       { id: "attendance", label: "Attendance", icon: ClipboardList },
     ];
     activeNavId = teacherTab;
     onNavChange = (id) => setTeacherTab(id as AppTab);
-    pageTitle = navItems.find((n) => n.id === teacherTab)?.label ?? "My dashboard";
+    pageTitle = navItems.find((n) => n.id === teacherTab)?.label ?? "Dashboard";
     const tEntry = activeTeacher?.defaultEntryTime || settings.entryTime;
     const tClose = activeTeacher?.defaultClosingTime || settings.closingTime;
     const win = evaluateClassWindow(tEntry, tClose, settings.timeZone);
@@ -712,7 +712,7 @@ export function AttendanceWorkspace() {
       <div className="space-y-3">
         {currentUser.role === "admin" && teachers.length > 0 ? (
           <div className="p-2.5 rounded-xl surface-card space-y-1.5">
-            <div className="text-[12px] text-[var(--text-muted)]">Admin preview as</div>
+            <div className="text-[12px] text-[var(--text-muted)]">Viewing teacher</div>
             <select
               value={activeTeacher?.id ?? ""}
               onChange={(e) => setAdminPreviewTeacherId(e.target.value)}
@@ -730,7 +730,7 @@ export function AttendanceWorkspace() {
           <div className="flex items-center justify-between text-[12px]">
             <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)] font-medium">
               <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-              <span>My cutoff</span>
+              <span>Cutoff</span>
             </span>
             <span
               className="font-medium"
@@ -756,16 +756,16 @@ export function AttendanceWorkspace() {
       { id: "classes", label: "Classes & check-in", icon: GraduationCap },
       { id: "face", label: "My face ID", icon: ScanFace },
       { id: "attendance", label: "My attendance", icon: ClipboardList },
-      { id: "profile", label: "My profile", icon: UserCircle2 },
+      { id: "profile", label: "Profile", icon: UserCircle2 },
     ];
     activeNavId = studentSection;
     onNavChange = (id) => setStudentSection(id as StudentSection);
-    pageTitle = navItems.find((n) => n.id === studentSection)?.label ?? "Student portal";
+    pageTitle = navItems.find((n) => n.id === studentSection)?.label ?? "Student";
     contextChip = activeStudentRecord ? `Reg ${activeStudentRecord.registration}` : undefined;
     sidebarCard =
       currentUser.role === "admin" && students.length > 0 ? (
         <div className="p-2.5 rounded-xl surface-card space-y-1.5">
-          <div className="text-[12px] text-[var(--text-muted)]">Admin preview as</div>
+          <div className="text-[12px] text-[var(--text-muted)]">Viewing student</div>
           <select
             value={activeStudentRecord?.id ?? ""}
             onChange={(e) => setAdminPreviewStudentId(e.target.value)}

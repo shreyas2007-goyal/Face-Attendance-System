@@ -269,7 +269,7 @@ export function OverviewView({
                 No students registered yet
               </div>
               <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
-                Add classes and students to capture face embeddings, or preview the dashboard with sample class-wise records
+                Add classes and students to capture face datasets and start tracking daily attendance
               </p>
             </div>
           </div>
@@ -362,7 +362,7 @@ export function OverviewView({
 
         <div className="p-5 rounded-xl surface-card flex flex-col justify-between gap-3">
           <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-            <span className="w-2 h-2 rounded-full bg-[#10B981]" />
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--chart-present)" }} />
             <span>Present today</span>
           </div>
           <div className="text-[32px] leading-none font-medium tabular-nums text-[var(--text-primary)]">
@@ -377,7 +377,7 @@ export function OverviewView({
 
         <div className="p-5 rounded-xl surface-card flex flex-col justify-between gap-3">
           <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-            <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--status-absent)" }} />
             <span>Absent today</span>
           </div>
           <div className="text-[32px] leading-none font-medium tabular-nums text-[var(--text-primary)]">
@@ -392,7 +392,7 @@ export function OverviewView({
 
         <div className="p-5 rounded-xl surface-card flex flex-col justify-between gap-3">
           <div className="flex items-center gap-2 text-[13px] text-[var(--text-secondary)]">
-            <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--chart-late)" }} />
             <span>Late today</span>
           </div>
           <div className="text-[32px] leading-none font-medium tabular-nums text-[var(--text-primary)]">
@@ -420,15 +420,15 @@ export function OverviewView({
             </div>
             <div className="flex items-center gap-4 text-[12px] text-[var(--text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#10B981]" />
+                <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: "var(--chart-present)" }} />
                 Present
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#F59E0B]" />
+                <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: "var(--chart-late)" }} />
                 Late
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-slate-500/35" />
+                <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: "var(--chart-absent)" }} />
                 Absent
               </span>
             </div>
@@ -441,7 +441,7 @@ export function OverviewView({
                   No attendance history yet
                 </div>
                 <p className="mt-1 text-[13px] text-[var(--text-muted)] max-w-sm">
-                  Bars fill automatically after check-ins or when you load the sample cohort
+                  Daily attendance bars populate automatically as students check in
                 </p>
               </div>
             ) : !mounted ? (
@@ -455,14 +455,14 @@ export function OverviewView({
                 >
                   <CartesianGrid
                     vertical={false}
-                    stroke="rgba(148, 163, 184, 0.14)"
+                    stroke="rgba(120, 113, 108, 0.16)"
                     strokeDasharray="3 3"
                   />
                   <XAxis
                     dataKey="date"
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#8594AB", fontSize: 12, fontFamily: "var(--font-mono)" }}
+                    tick={{ fill: "var(--text-muted)", fontSize: 12, fontFamily: "var(--font-mono)" }}
                     dy={8}
                   />
                   <YAxis
@@ -470,17 +470,17 @@ export function OverviewView({
                     domain={[0, Math.max(1, stats.total)]}
                     axisLine={false}
                     tickLine={false}
-                    tick={{ fill: "#8594AB", fontSize: 12, fontFamily: "var(--font-mono)" }}
+                    tick={{ fill: "var(--text-muted)", fontSize: 12, fontFamily: "var(--font-mono)" }}
                   />
                   <Tooltip
-                    cursor={{ fill: "rgba(148, 163, 184, 0.06)" }}
+                    cursor={{ fill: "rgba(120, 113, 108, 0.08)" }}
                     contentStyle={{
                       backgroundColor: "var(--bg-surface)",
                       borderColor: "var(--border-hairline)",
                       borderRadius: "10px",
                       fontSize: "12px",
                       color: "var(--text-primary)",
-                      boxShadow: "0 8px 20px rgba(0, 0, 0, 0.14)",
+                      boxShadow: "0 8px 24px rgba(28, 25, 23, 0.14)",
                     }}
                     labelStyle={{
                       color: "var(--text-secondary)",
@@ -491,19 +491,19 @@ export function OverviewView({
                   <Bar
                     dataKey="Present"
                     stackId="a"
-                    fill="#10B981"
+                    fill="var(--chart-present)"
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="Late"
                     stackId="a"
-                    fill="#F59E0B"
+                    fill="var(--chart-late)"
                     isAnimationActive={false}
                   />
                   <Bar
                     dataKey="Absent"
                     stackId="a"
-                    fill="rgba(100, 116, 139, 0.30)"
+                    fill="var(--chart-absent)"
                     isAnimationActive={false}
                     radius={[4, 4, 0, 0]}
                   />

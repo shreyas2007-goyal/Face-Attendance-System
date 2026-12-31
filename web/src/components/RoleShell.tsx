@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { PortalMode, SafeUser, TimeFormat } from "@/types/attendance";
 import { formatDisplayTime, getTimeZoneShortLabel } from "@/lib/date";
+import { BrandMark } from "@/components/BrandMark";
 
 export interface ShellNavItem {
   id: string;
@@ -38,27 +39,6 @@ interface RoleShellProps {
   onToggleTheme: () => void;
   onSignOut: () => void;
   children: ReactNode;
-}
-
-function BrandMark() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true" className="shrink-0">
-      <rect x="1" y="1" width="26" height="26" rx="7" fill="#2563EB" />
-      <path
-        d="M8.5 11.5V9.5C8.5 8.95 8.95 8.5 9.5 8.5H11.5M16.5 8.5H18.5C19.05 8.5 19.5 8.95 19.5 9.5V11.5M19.5 16.5V18.5C19.5 19.05 19.05 19.5 18.5 19.5H16.5M11.5 19.5H9.5C8.95 19.5 8.5 19.05 8.5 18.5V16.5"
-        stroke="white"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-      />
-      <circle cx="14" cy="12.6" r="2.1" fill="white" />
-      <path
-        d="M10.7 17.2C11.35 15.85 12.55 15.2 14 15.2C15.45 15.2 16.65 15.85 17.3 17.2"
-        stroke="white"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 const ROLE_COLORS: Record<SafeUser["role"], { color: string; bg: string; label: string }> = {
@@ -107,7 +87,7 @@ export function RoleShell({
     <div className="min-h-screen flex bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {mobileOpen ? (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden"
+          className="fixed inset-0 z-40 bg-[#1C1917]/50 lg:hidden"
           onClick={() => setMobileOpen(false)}
           aria-hidden="true"
         />
@@ -120,13 +100,13 @@ export function RoleShell({
       >
         <div className="h-16 px-4 flex items-center justify-between hairline-b">
           <div className="flex items-center gap-2.5 min-w-0">
-            <BrandMark />
+            <BrandMark size={30} />
             <div className="min-w-0">
               <div className="text-[14px] font-semibold leading-tight text-[var(--text-primary)] truncate">
                 Face Attendance
               </div>
               <div className="text-[12px] leading-tight text-[var(--text-muted)] truncate capitalize">
-                {portalMode} portal
+                {portalMode} view
               </div>
             </div>
           </div>
@@ -140,11 +120,11 @@ export function RoleShell({
           </button>
         </div>
 
-        {/* Admin-only portal switcher */}
+        {/* Admin-only view switcher */}
         {user.role === "admin" && onPortalModeChange ? (
           <div className="px-3 pt-3">
             <div className="px-1 pb-1.5 text-[12px] font-medium text-[var(--text-muted)]">
-              Switch portal
+              Switch view
             </div>
             <div className="grid grid-cols-3 gap-1 p-1 rounded-xl surface-raised">
               {(["admin", "teacher", "student"] as const).map((m) => (
@@ -170,7 +150,7 @@ export function RoleShell({
 
         <nav className="flex-1 px-3 py-4 overflow-y-auto" aria-label="Portal navigation">
           <div className="px-2.5 pb-2 text-[12px] font-medium text-[var(--text-muted)] capitalize">
-            {portalMode} menu
+            Navigation
           </div>
           <ul className="space-y-1">
             {navItems.map((item) => {

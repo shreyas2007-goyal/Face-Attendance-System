@@ -263,14 +263,14 @@ export function drawDetectionOverlay(
     if (!match.matched && options.hideUnknownLabel && options.projectorMode) {
       continue;
     }
-    const color = match.matched ? "#10B981" : "#EF4444";
+    const color = match.matched ? "#22C55E" : "#EF4444";
     const x = mirror ? sourceWidth - box.x - box.width : box.x;
     const y = box.y;
     const w = box.width;
     const h = box.height;
 
     ctx.strokeStyle = match.matched
-      ? "rgba(16, 185, 129, 0.55)"
+      ? "rgba(34, 197, 94, 0.55)"
       : "rgba(239, 68, 68, 0.55)";
     ctx.lineWidth = Math.max(1.5, Math.round(sourceWidth / 440));
     ctx.strokeRect(x, y, w, h);
@@ -296,7 +296,7 @@ export function drawDetectionOverlay(
 
     if (options.showLandmarks && box.landmarks.length > 0) {
       ctx.fillStyle = match.matched
-        ? "rgba(16, 185, 129, 0.9)"
+        ? "rgba(34, 197, 94, 0.9)"
         : "rgba(239, 68, 68, 0.85)";
       for (const pt of box.landmarks) {
         const lx = mirror ? sourceWidth - pt.x : pt.x;
@@ -310,7 +310,7 @@ export function drawDetectionOverlay(
       14,
       Math.round(sourceWidth / (options.projectorMode ? 36 : 48))
     );
-    ctx.font = `500 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.font = `500 ${fontSize}px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif`;
     const tagText = match.matched
       ? `${match.label}  ${match.confidence}%`
       : "Unknown Face";
@@ -322,7 +322,7 @@ export function drawDetectionOverlay(
     const tagY = y > tagH + 6 ? y - tagH - 4 : y + 4;
 
     ctx.fillStyle = match.matched
-      ? "rgba(4, 120, 87, 0.94)"
+      ? "rgba(20, 83, 45, 0.94)"
       : "rgba(153, 27, 27, 0.94)";
     ctx.beginPath();
     ctx.roundRect(tagX, tagY, tagW, tagH, 6);

@@ -638,7 +638,7 @@ export function LiveRecognitionView({
 
   const unlockModal = showUnlockPrompt ? (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#1C1917]/75"
       role="dialog"
       aria-modal="true"
       aria-labelledby="unlock-pin-title"
@@ -696,19 +696,19 @@ export function LiveRecognitionView({
     return (
       <div
         ref={stageRef}
-        className="fixed inset-0 z-[70] bg-[#070B12] text-slate-100 flex flex-col overflow-hidden"
+        className="fixed inset-0 z-[70] bg-[#0B0A09] text-[#F5F0E8] flex flex-col overflow-hidden"
       >
         {/* Top projector bar */}
-        <header className="h-16 px-4 sm:px-6 border-b border-slate-800/80 flex items-center justify-between gap-4 shrink-0 bg-[#0B101C]">
+        <header className="h-16 px-4 sm:px-6 border-b border-white/10 flex items-center justify-between gap-4 shrink-0 bg-[#121110]">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md bg-blue-600/20 border border-blue-500/40 text-[12px] font-medium text-blue-300 shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md bg-[#14532D]/60 border border-[#22C55E]/35 text-[12px] font-medium text-[#BBF7D0] shrink-0">
               Projector
             </span>
             <div className="min-w-0">
-              <div className="text-[15px] sm:text-[17px] font-medium text-white truncate">
+              <div className="text-[15px] sm:text-[17px] font-medium text-[#F5F0E8] truncate">
                 {activeClassName}
               </div>
-              <div className="text-[12px] font-mono text-slate-400 tabular-nums truncate">
+              <div className="text-[12px] font-mono text-[#CFC7BC] tabular-nums truncate">
                 Entry {formatDisplayTime(scheduledEntryTime, settings.timeFormat, false)} → Cutoff {formatDisplayTime(closingTime, settings.timeFormat, false)} · {windowInfo.label}
               </div>
             </div>
@@ -716,25 +716,25 @@ export function LiveRecognitionView({
 
           <div className="flex items-center gap-3 shrink-0">
             <div className="hidden md:flex items-center gap-4 text-[13px] font-mono tabular-nums mr-2">
-              <span className="text-emerald-400">P {classTodayStats.present}</span>
-              <span className="text-amber-400">L {classTodayStats.late}</span>
-              <span className="text-slate-400">Rem {classTodayStats.remaining}</span>
+              <span className="text-[#6EE7B7]">P {classTodayStats.present}</span>
+              <span className="text-[#FDBA74]">L {classTodayStats.late}</span>
+              <span className="text-[#9A9186]">Rem {classTodayStats.remaining}</span>
             </div>
 
-            <div className="px-3 h-9 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[14px] sm:text-[16px] font-medium tabular-nums text-white inline-flex items-center gap-1.5">
+            <div className="px-3 h-9 rounded-lg bg-[#1A1816] border border-white/10 font-mono text-[14px] sm:text-[16px] font-medium tabular-nums text-[#F5F0E8] inline-flex items-center gap-1.5">
               <span>{clockTime ? formatDisplayTime(clockTime, settings.timeFormat, true) : "--:--:--"}</span>
-              <span className="text-[12px] text-blue-400">{tzShort}</span>
+              <span className="text-[12px] text-[#6EE7B7]">{tzShort}</span>
             </div>
 
             <button
               type="button"
               onClick={handleToggleLock}
-              className="h-9 w-9 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 inline-flex items-center justify-center text-slate-200 cursor-pointer"
+              className="h-9 w-9 rounded-lg bg-[#1A1816] hover:bg-[#24211E] border border-white/15 inline-flex items-center justify-center text-[#F5F0E8] cursor-pointer"
               aria-label={isLocked ? "Unlock controls" : "Lock controls with PIN"}
               title={isLocked ? "Unlock controls" : "Lock controls with PIN"}
             >
               {isLocked ? (
-                <Lock className="w-4 h-4 text-amber-400" strokeWidth={1.6} />
+                <Lock className="w-4 h-4 text-[#FDBA74]" strokeWidth={1.6} />
               ) : (
                 <Unlock className="w-4 h-4" strokeWidth={1.6} />
               )}
@@ -743,7 +743,7 @@ export function LiveRecognitionView({
             <button
               type="button"
               onClick={() => void requestExitProjector()}
-              className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[13px] font-medium text-slate-100 inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-lg bg-[#1A1816] hover:bg-[#24211E] border border-white/15 text-[13px] font-medium text-[#F5F0E8] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Minimize2 className="w-4 h-4" strokeWidth={1.5} />
               <span className="hidden sm:inline">Exit</span>
@@ -752,8 +752,8 @@ export function LiveRecognitionView({
         </header>
 
         {/* Main edge-to-edge camera stage */}
-        <div className="relative flex-1 min-h-0 flex items-center justify-center bg-[#05080F] p-3 sm:p-5">
-          <div className="viewfinder-bracket relative w-full h-full max-w-[1600px] rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+        <div className="relative flex-1 min-h-0 flex items-center justify-center bg-[#090807] p-3 sm:p-5">
+          <div className="viewfinder-bracket relative w-full h-full max-w-[1600px] rounded-xl overflow-hidden bg-[#0E0D0C] border border-white/10">
             <div className="viewfinder-bracket-bottom relative w-full h-full">
               <video
                 ref={videoRef}
@@ -770,17 +770,17 @@ export function LiveRecognitionView({
 
               {!cameraActive && !modelLoading ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                  <Camera className="w-12 h-12 text-slate-500 mb-3" strokeWidth={1.4} />
-                  <div className="text-[20px] font-medium text-white">
+                  <Camera className="w-12 h-12 text-[#9A9186] mb-3" strokeWidth={1.4} />
+                  <div className="text-[20px] font-medium text-[#F5F0E8]">
                     Projector scanner ready
                   </div>
-                  <p className="mt-1.5 text-[14px] text-slate-400 max-w-md">
+                  <p className="mt-1.5 text-[14px] text-[#CFC7BC] max-w-md">
                     Camera feed runs locally inside this browser with live attendance logging for {activeClassName}
                   </p>
                   <button
                     type="button"
                     onClick={() => void startCamera()}
-                    className="mt-6 h-11 px-6 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[14px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                    className="mt-6 h-11 px-6 rounded-lg bg-[#166534] hover:bg-[#15803D] text-white text-[14px] font-medium inline-flex items-center gap-2 cursor-pointer"
                   >
                     <Camera className="w-4 h-4" strokeWidth={1.5} />
                     <span>Start recognition</span>
@@ -789,12 +789,12 @@ export function LiveRecognitionView({
               ) : null}
 
               {modelLoading ? (
-                <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center z-20">
-                  <Loader2 className="w-8 h-8 text-blue-400 animate-spin mb-3" />
-                  <div className="text-[15px] font-medium text-white">{modelLabel}</div>
-                  <div className="mt-3 w-64 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div className="absolute inset-0 bg-[#0E0D0C]/90 flex flex-col items-center justify-center p-6 text-center z-20">
+                  <Loader2 className="w-8 h-8 text-[#6EE7B7] animate-spin mb-3" />
+                  <div className="text-[15px] font-medium text-[#F5F0E8]">{modelLabel}</div>
+                  <div className="mt-3 w-64 h-1.5 rounded-full bg-[#24211E] overflow-hidden">
                     <div
-                      className="h-full bg-[#2563EB] transition-[width] duration-200"
+                      className="h-full bg-[#22C55E] transition-[width] duration-200"
                       style={{ width: `${modelProgress}%` }}
                     />
                   </div>
@@ -809,16 +809,16 @@ export function LiveRecognitionView({
                     style={{
                       backgroundColor:
                         spotlightEvent.status === "Unknown"
-                          ? "rgba(127, 29, 29, 0.94)"
+                          ? "rgba(127, 29, 29, 0.95)"
                           : spotlightEvent.status === "Late"
-                            ? "rgba(120, 53, 15, 0.94)"
-                            : "rgba(6, 78, 59, 0.94)",
+                            ? "rgba(124, 45, 18, 0.95)"
+                            : "rgba(20, 83, 45, 0.95)",
                       borderColor:
                         spotlightEvent.status === "Unknown"
                           ? "#EF4444"
                           : spotlightEvent.status === "Late"
-                            ? "#F59E0B"
-                            : "#10B981",
+                            ? "#EA580C"
+                            : "#22C55E",
                     }}
                   >
                     {spotlightEvent.status === "Unknown" ? (
@@ -843,12 +843,12 @@ export function LiveRecognitionView({
 
               {/* Bottom telemetry strip */}
               <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-10">
-                <div className="px-3 py-1 rounded-md bg-slate-950/85 border border-slate-700/70 font-mono text-[12px] text-slate-200 tabular-nums">
+                <div className="px-3 py-1 rounded-md bg-[#0E0D0C]/85 border border-white/15 font-mono text-[12px] text-[#F5F0E8] tabular-nums">
                   Faces: {detectedCount}
                   {lastFrameMs !== null ? ` · ${lastFrameMs} ms` : ""}
                   {fps !== null ? ` · ${fps} fps` : ""}
                 </div>
-                <div className="px-3 py-1 rounded-md bg-slate-950/85 border border-slate-700/70 font-mono text-[12px] text-slate-200 tabular-nums">
+                <div className="px-3 py-1 rounded-md bg-[#0E0D0C]/85 border border-white/15 font-mono text-[12px] text-[#F5F0E8] tabular-nums">
                   {profiles.length} enrolled ·{" "}
                   {settings.detector === "ssd"
                     ? "SSD MobileNetV1"
@@ -860,19 +860,19 @@ export function LiveRecognitionView({
         </div>
 
         {/* Bottom projector recent check-ins ticker */}
-        <footer className="min-h-[56px] px-4 sm:px-6 py-2.5 border-t border-slate-800/80 bg-[#0B101C] flex items-center justify-between gap-4 shrink-0 overflow-x-auto">
-          <div className="flex items-center gap-2 text-[12px] text-slate-400 shrink-0">
-            <span className="font-medium text-slate-200">Recent</span>
+        <footer className="min-h-[56px] px-4 sm:px-6 py-2.5 border-t border-white/10 bg-[#121110] flex items-center justify-between gap-4 shrink-0 overflow-x-auto">
+          <div className="flex items-center gap-2 text-[12px] text-[#9A9186] shrink-0">
+            <span className="font-medium text-[#F5F0E8]">Recent</span>
             {events.length === 0 ? <span>Awaiting check-ins</span> : null}
           </div>
           <div className="flex items-center gap-2.5 overflow-x-auto">
             {events.slice(0, 5).map((ev) => (
               <div
                 key={ev.id}
-                className="px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 flex items-center gap-2 shrink-0 text-[12px]"
+                className="px-3 py-1 rounded-lg bg-[#1A1816] border border-white/10 flex items-center gap-2 shrink-0 text-[12px]"
               >
-                <span className="font-medium text-white">{ev.studentName}</span>
-                <span className="font-mono text-slate-400 tabular-nums">
+                <span className="font-medium text-[#F5F0E8]">{ev.studentName}</span>
+                <span className="font-mono text-[#9A9186] tabular-nums">
                   {formatDisplayTime(ev.timestamp, settings.timeFormat, true)}
                 </span>
                 <span
@@ -880,10 +880,10 @@ export function LiveRecognitionView({
                   style={{
                     color:
                       ev.status === "Unknown"
-                        ? "#F87171"
+                        ? "#FCA5A5"
                         : ev.status === "Late"
-                          ? "#FBBF24"
-                          : "#34D399",
+                          ? "#FDBA74"
+                          : "#6EE7B7",
                   }}
                 >
                   {ev.status}
@@ -895,7 +895,7 @@ export function LiveRecognitionView({
             <button
               type="button"
               onClick={stopCamera}
-              className="h-8 px-3 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[12px] font-medium shrink-0 cursor-pointer"
+              className="h-8 px-3 rounded-lg bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-[12px] font-medium shrink-0 cursor-pointer"
             >
               Stop camera
             </button>
@@ -987,7 +987,7 @@ export function LiveRecognitionView({
         {/* Main Viewfinder */}
         <section className="lg:col-span-8 space-y-4">
           <div className="viewfinder-bracket">
-            <div className="viewfinder-bracket-bottom relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-slate-950 border border-[var(--border-hairline)]">
+            <div className="viewfinder-bracket-bottom relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#0E0D0C] border border-[var(--border-hairline)]">
               {inputMode === "webcam" ? (
                 <>
                   <video
@@ -1006,19 +1006,19 @@ export function LiveRecognitionView({
                   {!cameraActive && !modelLoading ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                       <Camera
-                        className="w-9 h-9 text-slate-500 mb-3"
+                        className="w-9 h-9 text-[#9A9186] mb-3"
                         strokeWidth={1.4}
                       />
-                      <div className="text-[15px] font-medium text-slate-200">
+                      <div className="text-[15px] font-medium text-[#F5F0E8]">
                         Camera stream ready
                       </div>
-                      <p className="mt-1 text-[13px] text-slate-400 max-w-sm">
+                      <p className="mt-1 text-[13px] text-[#CFC7BC] max-w-sm">
                         Green brackets identify enrolled students; red brackets flag unknown faces. Attendance saves once per class per day
                       </p>
                       <button
                         type="button"
                         onClick={() => void startCamera()}
-                        className="mt-5 h-10 px-5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                        className="mt-5 h-10 px-5 rounded-lg bg-[#166534] hover:bg-[#15803D] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                       >
                         <Camera className="w-4 h-4" strokeWidth={1.5} />
                         <span>Start recognition</span>
@@ -1027,7 +1027,7 @@ export function LiveRecognitionView({
                   ) : null}
                 </>
               ) : (
-                <div className="relative w-full h-full flex items-center justify-center bg-slate-950">
+                <div className="relative w-full h-full flex items-center justify-center bg-[#0E0D0C]">
                   {photoPreviewUrl ? (
                     <>
                       <img
@@ -1044,19 +1044,19 @@ export function LiveRecognitionView({
                   ) : (
                     <div className="flex flex-col items-center justify-center text-center p-6">
                       <ImageUp
-                        className="w-9 h-9 text-slate-500 mb-3"
+                        className="w-9 h-9 text-[#9A9186] mb-3"
                         strokeWidth={1.4}
                       />
-                      <div className="text-[15px] font-medium text-slate-200">
+                      <div className="text-[15px] font-medium text-[#F5F0E8]">
                         Test recognition with a photo
                       </div>
-                      <p className="mt-1 text-[13px] text-slate-400 max-w-sm">
-                        Upload any portrait or group photo to run neural face detection and match descriptors without a webcam
+                      <p className="mt-1 text-[13px] text-[#CFC7BC] max-w-sm">
+                        Upload any portrait or group photo to run face detection and match descriptors without a webcam
                       </p>
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="mt-5 h-10 px-5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                        className="mt-5 h-10 px-5 rounded-lg bg-[#166534] hover:bg-[#15803D] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                       >
                         <ImageUp className="w-4 h-4" strokeWidth={1.5} />
                         <span>Upload photo</span>
@@ -1067,15 +1067,15 @@ export function LiveRecognitionView({
               )}
 
               {modelLoading || processingPhoto ? (
-                <div className="absolute inset-0 bg-slate-950/85 flex flex-col items-center justify-center p-6 text-center z-20">
-                  <Loader2 className="w-6 h-6 text-blue-400 animate-spin mb-3" />
-                  <div className="text-[13px] font-medium text-white">
+                <div className="absolute inset-0 bg-[#0E0D0C]/85 flex flex-col items-center justify-center p-6 text-center z-20">
+                  <Loader2 className="w-6 h-6 text-[#6EE7B7] animate-spin mb-3" />
+                  <div className="text-[13px] font-medium text-[#F5F0E8]">
                     {modelLoading ? modelLabel : "Analyzing image faces"}
                   </div>
                   {modelLoading ? (
-                    <div className="mt-3 w-56 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div className="mt-3 w-56 h-1.5 rounded-full bg-[#24211E] overflow-hidden">
                       <div
-                        className="h-full bg-[#2563EB] transition-[width] duration-200"
+                        className="h-full bg-[#22C55E] transition-[width] duration-200"
                         style={{ width: `${modelProgress}%` }}
                       />
                     </div>
@@ -1085,12 +1085,12 @@ export function LiveRecognitionView({
 
               {cameraActive || photoPreviewUrl ? (
                 <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none z-10">
-                  <div className="px-2.5 py-1 rounded-md bg-slate-950/85 border border-slate-700/60 font-mono text-[12px] text-slate-200 tabular-nums">
+                  <div className="px-2.5 py-1 rounded-md bg-[#0E0D0C]/85 border border-white/15 font-mono text-[12px] text-[#F5F0E8] tabular-nums">
                     Faces: {detectedCount}
                     {lastFrameMs !== null ? ` · ${lastFrameMs} ms` : ""}
                     {fps !== null ? ` · ${fps} fps` : ""}
                   </div>
-                  <div className="px-2.5 py-1 rounded-md bg-slate-950/85 border border-slate-700/60 font-mono text-[12px] text-slate-200 tabular-nums">
+                  <div className="px-2.5 py-1 rounded-md bg-[#0E0D0C]/85 border border-white/15 font-mono text-[12px] text-[#F5F0E8] tabular-nums">
                     {settings.detector === "ssd"
                       ? "SSD MobileNetV1"
                       : `Tiny ${settings.tinyInputSize}px`}
@@ -1120,7 +1120,7 @@ export function LiveRecognitionView({
                     <button
                       type="button"
                       onClick={stopCamera}
-                      className="h-9 px-3.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                      className="h-9 px-3.5 rounded-lg bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                     >
                       <CameraOff className="w-4 h-4" strokeWidth={1.5} />
                       <span>Stop camera</span>

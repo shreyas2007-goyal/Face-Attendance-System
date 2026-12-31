@@ -29,7 +29,9 @@ interface StudentsViewProps {
   tinyInputSize: TinyInputSize;
   captureTarget: 20 | 35 | 50;
   onAddStudent: (
-    input: Omit<Student, "id" | "createdAt" | "registeredByName" | "registeredByRole">
+    input: Omit<Student, "id" | "createdAt" | "registeredByName" | "registeredByRole"> & {
+      loginPassword?: string;
+    }
   ) => Promise<Student>;
   onUpdateStudent: (student: Student) => Promise<void>;
   onDeleteStudent: (id: string) => Promise<void>;
@@ -51,6 +53,7 @@ const EMPTY_FORM = {
   section: "",
   batch: "",
   classIds: [] as string[],
+  loginPassword: "",
 };
 
 export function StudentsView({
@@ -143,13 +146,23 @@ export function StudentsView({
 
     setSubmitting(true);
     try {
+      const { loginPassword, ...studentFields } = form;
       if (editingStudent) {
-        await onUpdateStudent({ ...editingStudent, ...form });
+        await onUpdateStudent({ ...editingStudent, ...studentFields });
         onToast(`Updated ${form.name.trim()}`, "success");
         setEditingStudent(null);
         setForm(EMPTY_FORM);
       } else {
-        const created = await onAddStudent(form);
+        const cleanPass = loginPassword.trim();
+        if (cleanPass && cleanPass.length < 6) {
+          setFormError("Portal password must be at least 6 characters");
+          setSubmitting(false);
+          return;
+        }
+        const created = await onAddStudent({
+          ...studentFields,
+          loginPassword: cleanPass || undefined,
+        });
         onToast(`Registered ${created.name}`, "success");
         setForm(EMPTY_FORM);
       }
@@ -174,6 +187,7 @@ export function StudentsView({
       section: student.section,
       batch: student.batch,
       classIds: Array.isArray(student.classIds) ? student.classIds : [],
+      loginPassword: "",
     });
   };
 
@@ -185,13 +199,23 @@ export function StudentsView({
     }
     setSubmitting(true);
     try {
+      const { loginPassword, ...studentFields } = form;
+      const cleanPass = loginPassword.trim();
+      if (!editingStudent && cleanPass && cleanPass.length < 6) {
+        setFormError("Portal password must be at least 6 characters");
+        setSubmitting(false);
+        return;
+      }
       const targetStudent = editingStudent
         ? await (async () => {
-            const next = { ...editingStudent, ...form };
+            const next = { ...editingStudent, ...studentFields };
             await onUpdateStudent(next);
             return next;
           })()
-        : await onAddStudent(form);
+        : await onAddStudent({
+            ...studentFields,
+            loginPassword: cleanPass || undefined,
+          });
 
       setEditingStudent(null);
       setForm(EMPTY_FORM);
@@ -406,6 +430,28 @@ export function StudentsView({
                     );
                   })}
                 </div>
+              </div>
+            ) : null}
+
+            {!editingStudent ? (
+              <div>
+                <label
+                  htmlFor="stu-login-password"
+                  className="block text-[12px] font-medium text-[var(--text-secondary)] mb-1"
+                >
+                  Student login password (optional)
+                </label>
+                <input
+                  id="stu-login-password"
+                  type="password"
+                  minLength={6}
+                  value={form.loginPassword}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, loginPassword: e.target.value }))
+                  }
+                  placeholder="6+ characters to enable student sign-in"
+                  className="w-full h-9 px-3 rounded-lg surface-raised text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
+                />
               </div>
             ) : null}
 
@@ -636,7 +682,7 @@ export function StudentsView({
                                   setPendingDeleteId(null);
                                   onToast(`Removed ${stu.name}`, "info");
                                 }}
-                                className="h-8 px-2.5 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
+                                className="h-8 px-2.5 rounded-lg bg-[#991B1B] text-white text-[12px] font-medium cursor-pointer"
                               >
                                 Confirm
                               </button>

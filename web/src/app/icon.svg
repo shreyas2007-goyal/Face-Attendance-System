@@ -1,6 +1,10 @@
-<svg width="32" height="32" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="28" height="28" rx="7" fill="#2563EB"/>
-  <path d="M8.5 11.5V9.5C8.5 8.95 8.95 8.5 9.5 8.5H11.5M16.5 8.5H18.5C19.05 8.5 19.5 8.95 19.5 9.5V11.5M19.5 16.5V18.5C19.5 19.05 19.05 19.5 18.5 19.5H16.5M11.5 19.5H9.5C8.95 19.5 8.5 19.05 8.5 18.5V16.5" stroke="white" stroke-width="1.6" stroke-linecap="round"/>
-  <circle cx="14" cy="12.6" r="2.1" fill="white"/>
-  <path d="M10.7 17.2C11.35 15.85 12.55 15.2 14 15.2C15.45 15.2 16.65 15.85 17.3 17.2" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="40" height="40" rx="10" fill="#14532D"/>
+  <path d="M10.5 15.5V12.5C10.5 11.395 11.395 10.5 12.5 10.5H15.5" stroke="#F7F6F3" stroke-width="2" stroke-linecap="round"/>
+  <path d="M24.5 10.5H27.5C28.605 10.5 29.5 11.395 29.5 12.5V15.5" stroke="#F7F6F3" stroke-width="2" stroke-linecap="round"/>
+  <path d="M29.5 24.5V27.5C29.5 28.605 28.605 29.5 27.5 29.5H24.5" stroke="#F7F6F3" stroke-width="2" stroke-linecap="round"/>
+  <path d="M15.5 29.5H12.5C11.395 29.5 10.5 28.605 10.5 27.5V24.5" stroke="#F7F6F3" stroke-width="2" stroke-linecap="round"/>
+  <path d="M15.2 17.4C15.2 14.75 17.35 12.6 20 12.6C22.65 12.6 24.8 14.75 24.8 17.4V19.6C24.8 22.25 22.65 24.4 20 24.4C17.35 24.4 15.2 22.25 15.2 19.6V17.4Z" stroke="#F7F6F3" stroke-width="1.8"/>
+  <path d="M13.6 27.4C14.8 25.1 17.2 24.1 20 24.1C22.8 24.1 25.2 25.1 26.4 27.4" stroke="#F7F6F3" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="29.5" cy="10.5" r="2.2" fill="#D97706"/>
 </svg>

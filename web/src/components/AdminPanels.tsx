@@ -172,7 +172,7 @@ export function AdminTeachersPanel({
                   disabled={Boolean(editing)}
                   value={form.username}
                   onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
-                  placeholder="teacher3"
+                  placeholder="kavita.faculty"
                   className="w-full h-9 px-3 rounded-lg surface-raised font-mono text-[12px] text-[var(--text-primary)] disabled:opacity-60 outline-none"
                 />
               </div>
@@ -328,7 +328,7 @@ export function AdminTeachersPanel({
                               setPendingDeleteId(null);
                               onToast(`Deleted ${t.displayName}`, "info");
                             }}
-                            className="h-8 px-2.5 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
+                            className="h-8 px-2.5 rounded-lg bg-[#991B1B] text-white text-[12px] font-medium cursor-pointer"
                           >
                             Confirm
                           </button>
@@ -383,10 +383,10 @@ export function AdminAuditPanel({ logs, timeFormat, tzShort }: AdminAuditPanelPr
     <div className="space-y-6 animate-view-enter">
       <div>
         <h2 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-          Registration & activity audit log
+          Activity log
         </h2>
         <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-          Inspect who registered each student, submitted details, face uploads, schedule edits, and logins
+          Review student registrations, face updates, schedule changes, and sign-ins
         </p>
       </div>
 
@@ -635,7 +635,7 @@ export function AdminStudentDirectory({
 
       {inspectStudent ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/65"
           role="dialog"
           aria-modal="true"
         >

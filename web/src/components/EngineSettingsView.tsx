@@ -40,39 +40,6 @@ penv\\Scripts\\activate
 pip install -r requirements.txt
 python main.py`;
 
-const ARCHITECTURE_MAP = [
-  {
-    pyFile: "main.py",
-    pyRole: "Tkinter dashboard, dark/light theme, live clock, KPI cards",
-    webRole: "RoleShell + Admin/Teacher/Student portals with Recharts trend",
-  },
-  {
-    pyFile: "database.py",
-    pyRole: "SQLite students.db & attendance.db with unique constraints",
-    webRole: "IndexedDB v2 with classes, unique reg & per-class date guards",
-  },
-  {
-    pyFile: "register_student.py",
-    pyRole: "7-field student form (Name, Reg, Dept, Branch, Sec, Batch, Roll)",
-    webRole: "StudentsView form + class assignment & roster CSV export",
-  },
-  {
-    pyFile: "add_face.py",
-    pyRole: "OpenCV Haar cascade capturing 50 resized 224×224 face crops",
-    webRole: "FaceCaptureModal with pose prompts, 224×224 crops & photo upload",
-  },
-  {
-    pyFile: "face_registration.py",
-    pyRole: "DeepFace Facenet512 + OpenCV webcam match (Green / Red box)",
-    webRole: "Projector-ready LiveRecognitionView with adaptive rAF & PIN lock",
-  },
-  {
-    pyFile: "attendance.py",
-    pyRole: "Closing-time Present/Late rule + duplicate check + CSV export",
-    webRole: "AttendanceView with class entry window, delta & safe CSV export",
-  },
-];
-
 export function EngineSettingsView({
   settings,
   classCount,
@@ -150,10 +117,10 @@ export function EngineSettingsView({
     <div className="space-y-6 animate-view-enter">
       <div>
         <h2 className="text-[28px] leading-[1.15] font-medium tracking-[-0.02em] text-[var(--text-primary)]">
-          Engine & settings
+          Settings
         </h2>
         <p className="mt-1.5 text-[14px] text-[var(--text-secondary)]">
-          Tune recognition speed, projector PIN protection, local backups, and Python source mapping
+          Configure time zone, recognition accuracy, projector PIN lock, and local backups
         </p>
       </div>
 
@@ -270,7 +237,7 @@ export function EngineSettingsView({
               >
                 <option value={20}>20 photos (recommended · 4 per pose)</option>
                 <option value={35}>35 photos (high accuracy)</option>
-                <option value={50}>50 photos (matches add_face.py)</option>
+                <option value={50}>50 photos (maximum detail)</option>
               </select>
             </div>
 
@@ -540,7 +507,7 @@ export function EngineSettingsView({
                       await onResetAll();
                       setConfirmReset(false);
                     }}
-                    className="h-8 px-3 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
+                    className="h-8 px-3 rounded-lg bg-[#991B1B] text-white text-[12px] font-medium cursor-pointer"
                   >
                     Confirm wipe
                   </button>
@@ -560,15 +527,15 @@ export function EngineSettingsView({
         </div>
       </div>
 
-      {/* Original Python Engine Mapping */}
+      {/* Desktop Edition */}
       <section className="rounded-xl surface-card overflow-hidden">
         <div className="p-5 hairline-b flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-[15px] font-medium text-[var(--text-primary)]">
-              Python DeepFace repository mapping
+              Desktop application
             </h3>
             <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">
-              How every module from shreyas2007-goyal/Face-Attendance-System maps to this web interface
+              Run the Python desktop edition locally from the repository
             </p>
           </div>
           <a
@@ -577,42 +544,15 @@ export function EngineSettingsView({
             rel="noreferrer"
             className="h-8 px-3 rounded-lg surface-raised hover:bg-[var(--bg-canvas)] text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5"
           >
-            <span>Open GitHub repo</span>
+            <span>Source repository</span>
             <ExternalLink className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
           </a>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="hairline-b text-[12px] text-[var(--text-muted)] bg-[var(--bg-sidebar)]/50">
-                <th className="py-3 px-5 font-medium">Python module</th>
-                <th className="py-3 px-5 font-medium">Desktop behavior</th>
-                <th className="py-3 px-5 font-medium">Web recognizer equivalent</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-hairline)] text-[13px]">
-              {ARCHITECTURE_MAP.map((row) => (
-                <tr key={row.pyFile}>
-                  <td className="py-3 px-5 font-mono text-[12px] text-[var(--accent-ink)] whitespace-nowrap">
-                    {row.pyFile}
-                  </td>
-                  <td className="py-3 px-5 text-[var(--text-secondary)]">
-                    {row.pyRole}
-                  </td>
-                  <td className="py-3 px-5 text-[var(--text-primary)]">
-                    {row.webRole}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="p-5 hairline-t bg-[var(--bg-sidebar)]/40">
+        <div className="p-5 bg-[var(--bg-sidebar)]/40">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[12px] font-medium text-[var(--text-secondary)]">
-              Run the original Python Tkinter + DeepFace desktop app locally
+              Local setup commands
             </span>
             <button
               type="button"
@@ -627,12 +567,12 @@ export function EngineSettingsView({
               ) : (
                 <>
                   <Copy className="w-3 h-3" strokeWidth={1.5} />
-                  <span>Copy commands</span>
+                  <span>Copy</span>
                 </>
               )}
             </button>
           </div>
-          <pre className="p-3.5 rounded-lg bg-slate-950 text-slate-200 font-mono text-[12px] leading-relaxed overflow-x-auto border border-[var(--border-hairline)]">
+          <pre className="p-3.5 rounded-lg bg-[#1A1816] text-[#F5F0E8] font-mono text-[12px] leading-relaxed overflow-x-auto border border-[var(--border-hairline)]">
             <code>{PYTHON_CLI_COMMANDS}</code>
           </pre>
         </div>

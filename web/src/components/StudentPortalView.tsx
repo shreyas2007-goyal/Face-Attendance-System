@@ -707,7 +707,7 @@ export function StudentPortalView({
       {/* Self-verification scanner modal */}
       {scanClass ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/65"
           role="dialog"
           aria-modal="true"
         >
@@ -736,7 +736,7 @@ export function StudentPortalView({
 
             <div className="p-5 space-y-4">
               <div className="viewfinder-bracket">
-                <div className="viewfinder-bracket-bottom relative aspect-[4/3] rounded-xl overflow-hidden bg-slate-950 border border-[var(--border-hairline)]">
+                <div className="viewfinder-bracket-bottom relative aspect-[4/3] rounded-xl overflow-hidden bg-[#0E0D0C] border border-[var(--border-hairline)]">
                   <video
                     ref={videoRef}
                     playsInline
@@ -750,25 +750,25 @@ export function StudentPortalView({
                   {!cameraActive && !modelLoading ? (
                     <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
                       {scanMatched === "ok" ? (
-                        <CheckCircle2 className="w-10 h-10 text-emerald-400 mb-3" />
+                        <CheckCircle2 className="w-10 h-10 text-[#6EE7B7] mb-3" />
                       ) : scanMatched === "mismatch" ? (
-                        <UserX className="w-10 h-10 text-rose-400 mb-3" />
+                        <UserX className="w-10 h-10 text-[#FCA5A5] mb-3" />
                       ) : (
-                        <Camera className="w-10 h-10 text-slate-500 mb-3" strokeWidth={1.4} />
+                        <Camera className="w-10 h-10 text-[#9A9186] mb-3" strokeWidth={1.4} />
                       )}
-                      <div className="text-[15px] font-medium text-white">
+                      <div className="text-[15px] font-medium text-[#F5F0E8]">
                         {scanMatched === "ok"
                           ? "Check-in confirmed"
                           : `Verify face for ${student.name}`}
                       </div>
-                      <p className="mt-1 text-[12px] text-slate-400 max-w-sm">
+                      <p className="mt-1 text-[12px] text-[#CFC7BC] max-w-sm">
                         Only a face matching your enrolled 128-D descriptors can mark attendance for this class
                       </p>
                       <div className="mt-4 flex flex-wrap justify-center gap-2">
                         <button
                           type="button"
                           onClick={() => void startSelfScan(scanClass)}
-                          className="h-9 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                          className="h-9 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F3F22] text-white text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                         >
                           <Camera className="w-4 h-4" strokeWidth={1.5} />
                           <span>Start face scan</span>
@@ -776,7 +776,7 @@ export function StudentPortalView({
                         <button
                           type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="h-9 px-3.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
+                          className="h-9 px-3.5 rounded-lg bg-[#24211E] hover:bg-[#322E2A] text-[#F5F0E8] text-[13px] font-medium inline-flex items-center gap-2 cursor-pointer"
                         >
                           <ImageUp className="w-4 h-4" strokeWidth={1.5} />
                           <span>Verify photo</span>
@@ -785,9 +785,9 @@ export function StudentPortalView({
                     </div>
                   ) : null}
                   {modelLoading ? (
-                    <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center p-6 text-center z-20">
-                      <Loader2 className="w-7 h-7 text-blue-400 animate-spin mb-2" />
-                      <div className="text-[13px] text-white">{modelLabel}</div>
+                    <div className="absolute inset-0 bg-[#0E0D0C]/90 flex flex-col items-center justify-center p-6 text-center z-20">
+                      <Loader2 className="w-7 h-7 text-[#6EE7B7] animate-spin mb-2" />
+                      <div className="text-[13px] text-[#F5F0E8]">{modelLabel}</div>
                     </div>
                   ) : null}
                 </div>

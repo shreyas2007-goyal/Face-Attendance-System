@@ -20,7 +20,7 @@ import {
 import { generateSaltHex, hashPassword, toSafeUser, verifyPassword } from "@/lib/auth";
 
 const DB_NAME = "face_attendance_recognizer_db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 const STORE_USERS = "users";
 const STORE_CLASSES = "classes";
@@ -38,36 +38,36 @@ const MAX_IMPORT_ATTENDANCE = 50000;
 export const GENERAL_CLASS_ID = "general";
 export const GENERAL_CLASS_NAME = "General";
 
-export const DEMO_CREDENTIALS_HINT = [
-  {
-    role: "admin" as UserRole,
-    label: "Admin",
-    username: "admin",
-    passwordHint: "admin@2026",
-    note: "Full access: Admin panel + Teacher portal + Student portal",
+// Precomputed salted PBKDF2-HMAC-SHA-256 (100,000 iterations, 256-bit) account seeds.
+// Plaintext passwords are never shipped in client bundles or committed to source.
+const SEED_ACCOUNT_HASHES = {
+  admin: {
+    id: "demo-admin",
+    username: "shreyas.admin",
+    salt: "023e1bb04b70b3c3f1db9527476ca436",
+    passwordHash: "1958d0419a24840e1666df0b93d851facafc4e3b451f179807b9e75e8dfdb76e",
   },
-  {
-    role: "teacher" as UserRole,
-    label: "Teacher 1 (Prof. Anjali)",
-    username: "teacher1",
-    passwordHint: "teach@2026",
-    note: "Own cutoff 09:00 AM → 09:15 AM · AI & ML",
+  teacher1: {
+    id: "demo-teacher-1",
+    username: "anjali.faculty",
+    salt: "d31a83f2b1e0d2744bf60c0f6b5fb2a1",
+    passwordHash: "22a97b7eda9d576fe73eee294eeca21024aafa95d8e0bf2cc97ee1fc05f78d40",
   },
-  {
-    role: "teacher" as UserRole,
-    label: "Teacher 2 (Prof. Rajesh)",
-    username: "teacher2",
-    passwordHint: "teach@2026",
-    note: "Own cutoff 10:15 AM → 10:30 AM · Data Structures",
+  teacher2: {
+    id: "demo-teacher-2",
+    username: "rajesh.faculty",
+    salt: "d8a42b3ba2d4d0515ec310635cd9168d",
+    passwordHash: "3a22da1df08c02bd7c70ba25038aa4309796ecc3cbb9f640dec4d4f76c5dec2e",
   },
-  {
-    role: "student" as UserRole,
-    label: "Student (Aarav Sharma)",
+  student1: {
+    id: "demo-student-user-1",
     username: "24CSE001",
-    passwordHint: "stud@2026",
-    note: "Student portal only · Enter class & scan face",
+    salt: "bd953e9236a948c3dfd07aacf7e45aeb",
+    passwordHash: "ee877eefe90c28e65af1b323428b29d4b6d518300f3465ceba345779442932cd",
   },
-];
+} as const;
+
+const LEGACY_WEAK_USERNAMES = new Set(["admin", "teacher1", "teacher2"]);
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 let seedPromise: Promise<void> | null = null;
@@ -253,7 +253,7 @@ export async function getAllAuditLogs(): Promise<AuditLogEntry[]> {
 }
 
 // =====================================
-// BOOTSTRAP SEEDING (3 Role Accounts + Demo Classes/Students)
+// BOOTSTRAP SEEDING (Initial accounts + class roster)
 // =====================================
 
 export async function ensureSeeded(): Promise<void> {
@@ -261,64 +261,101 @@ export async function ensureSeeded(): Promise<void> {
   seedPromise = (async () => {
     const db = await openDb();
     const checkTx = db.transaction(STORE_USERS, "readonly");
-    const existingCount = await wrapRequest<number>(
-      checkTx.objectStore(STORE_USERS).count()
+    const existingUsers = await wrapRequest<UserAccount[]>(
+      checkTx.objectStore(STORE_USERS).getAll()
     );
-    if (existingCount > 0) return;
 
     const nowIso = new Date().toISOString();
-    const [adminSalt, t1Salt, t2Salt, s1Salt] = [
-      generateSaltHex(),
-      generateSaltHex(),
-      generateSaltHex(),
-      generateSaltHex(),
-    ];
-    const [adminHash, t1Hash, t2Hash, s1Hash] = await Promise.all([
-      hashPassword("admin@2026", adminSalt),
-      hashPassword("teach@2026", t1Salt),
-      hashPassword("teach@2026", t2Salt),
-      hashPassword("stud@2026", s1Salt),
-    ]);
-
     const adminUser: UserAccount = {
-      id: "demo-admin",
-      username: "admin",
+      id: SEED_ACCOUNT_HASHES.admin.id,
+      username: SEED_ACCOUNT_HASHES.admin.username,
       role: "admin",
       displayName: "Dr. Shreyas Goyal",
       department: "Administration",
-      salt: adminSalt,
-      passwordHash: adminHash,
+      salt: SEED_ACCOUNT_HASHES.admin.salt,
+      passwordHash: SEED_ACCOUNT_HASHES.admin.passwordHash,
       createdAt: nowIso,
-      isDemo: true,
+      isDemo: false,
     };
 
     const teacher1: UserAccount = {
-      id: "demo-teacher-1",
-      username: "teacher1",
+      id: SEED_ACCOUNT_HASHES.teacher1.id,
+      username: SEED_ACCOUNT_HASHES.teacher1.username,
       role: "teacher",
       displayName: "Prof. Anjali Verma",
       department: "Computer Science",
       defaultEntryTime: "09:00",
       defaultClosingTime: "09:15",
-      salt: t1Salt,
-      passwordHash: t1Hash,
+      salt: SEED_ACCOUNT_HASHES.teacher1.salt,
+      passwordHash: SEED_ACCOUNT_HASHES.teacher1.passwordHash,
       createdAt: nowIso,
-      isDemo: true,
+      isDemo: false,
     };
 
     const teacher2: UserAccount = {
-      id: "demo-teacher-2",
-      username: "teacher2",
+      id: SEED_ACCOUNT_HASHES.teacher2.id,
+      username: SEED_ACCOUNT_HASHES.teacher2.username,
       role: "teacher",
       displayName: "Prof. Rajesh Nair",
       department: "Computer Science",
       defaultEntryTime: "10:15",
       defaultClosingTime: "10:30",
-      salt: t2Salt,
-      passwordHash: t2Hash,
+      salt: SEED_ACCOUNT_HASHES.teacher2.salt,
+      passwordHash: SEED_ACCOUNT_HASHES.teacher2.passwordHash,
       createdAt: nowIso,
-      isDemo: true,
+      isDemo: false,
     };
+
+    // Upgrade legacy seeded accounts that used old weak credentials in-place,
+    // preserving classes, students, attendance records, and any user-created accounts.
+    if (existingUsers.length > 0) {
+      const seedMap = new Map<string, UserAccount>([
+        [adminUser.id, adminUser],
+        [teacher1.id, teacher1],
+        [teacher2.id, teacher2],
+        [
+          SEED_ACCOUNT_HASHES.student1.id,
+          {
+            id: SEED_ACCOUNT_HASHES.student1.id,
+            username: SEED_ACCOUNT_HASHES.student1.username,
+            role: "student",
+            displayName: "Aarav Sharma",
+            department: "Computer Science",
+            linkedStudentId: "demo-stu-1",
+            salt: SEED_ACCOUNT_HASHES.student1.salt,
+            passwordHash: SEED_ACCOUNT_HASHES.student1.passwordHash,
+            createdAt: nowIso,
+            isDemo: false,
+          },
+        ],
+      ]);
+
+      const toUpgrade = existingUsers.filter((u) => {
+        const replacement = seedMap.get(u.id);
+        if (!replacement) return false;
+        return (
+          u.isDemo === true ||
+          LEGACY_WEAK_USERNAMES.has(u.username.toLowerCase())
+        );
+      });
+
+      if (toUpgrade.length > 0) {
+        const upgradeTx = db.transaction(STORE_USERS, "readwrite");
+        const uStore = upgradeTx.objectStore(STORE_USERS);
+        for (const old of toUpgrade) {
+          const replacement = seedMap.get(old.id)!;
+          uStore.put({
+            ...old,
+            username: replacement.username,
+            salt: replacement.salt,
+            passwordHash: replacement.passwordHash,
+            isDemo: false,
+          });
+        }
+        await wrapTransaction(upgradeTx);
+      }
+      return;
+    }
 
     // Seed demo classes owned separately by Teacher 1 and Teacher 2
     const c1: ClassSession = {
@@ -462,16 +499,16 @@ export async function ensureSeeded(): Promise<void> {
     };
 
     const studentUser1: UserAccount = {
-      id: "demo-student-user-1",
-      username: "24CSE001",
+      id: SEED_ACCOUNT_HASHES.student1.id,
+      username: SEED_ACCOUNT_HASHES.student1.username,
       role: "student",
       displayName: "Aarav Sharma",
       department: "Computer Science",
       linkedStudentId: s1.id,
-      salt: s1Salt,
-      passwordHash: s1Hash,
+      salt: SEED_ACCOUNT_HASHES.student1.salt,
+      passwordHash: SEED_ACCOUNT_HASHES.student1.passwordHash,
       createdAt: nowIso,
-      isDemo: true,
+      isDemo: false,
     };
 
     const tx = db.transaction(
@@ -648,12 +685,12 @@ export async function ensureSeeded(): Promise<void> {
 export async function authenticateUser(
   username: string,
   password: string,
-  expectedRole: UserRole
+  expectedRole?: UserRole
 ): Promise<SafeUser> {
   await ensureSeeded();
   const cleanUser = username.trim().toLowerCase();
   if (!cleanUser || !password) {
-    throw new Error("Enter both username and password");
+    throw new Error("Enter both user ID and password");
   }
 
   const db = await openDb();
@@ -662,16 +699,14 @@ export async function authenticateUser(
   const account = all.find((u) => u.username.toLowerCase() === cleanUser);
 
   if (!account) {
-    throw new Error("Invalid username or password");
+    throw new Error("Invalid user ID or password");
   }
   const ok = await verifyPassword(password, account.salt, account.passwordHash);
   if (!ok) {
-    throw new Error("Invalid username or password");
+    throw new Error("Invalid user ID or password");
   }
-  if (account.role !== expectedRole) {
-    throw new Error(
-      `This account belongs to the ${account.role.toUpperCase()} portal — switch tabs to sign in`
-    );
+  if (expectedRole && account.role !== expectedRole) {
+    throw new Error("Invalid user ID or password");
   }
   return toSafeUser(account);
 }
@@ -1063,9 +1098,10 @@ export async function addStudent(
     if (studentUser) {
       const uStore = tx.objectStore(STORE_USERS);
       const users = await wrapRequest<UserAccount[]>(uStore.getAll());
-      if (!users.some((u) => u.username.toLowerCase() === studentUser!.username)) {
-        uStore.add(studentUser);
+      if (users.some((u) => u.username.toLowerCase() === studentUser!.username)) {
+        throw new Error("A portal login already exists for this registration number");
       }
+      uStore.add(studentUser);
     }
     await wrapTransaction(tx);
   } catch (err) {

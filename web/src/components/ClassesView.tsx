@@ -476,14 +476,16 @@ export function ClassesView({
                           {st.enrolled > 0 ? (
                             <>
                               <div
-                                className="h-full bg-[#10B981]"
+                                className="h-full"
                                 style={{
+                                  backgroundColor: "var(--chart-present)",
                                   width: `${(st.present / st.enrolled) * 100}%`,
                                 }}
                               />
                               <div
-                                className="h-full bg-[#F59E0B]"
+                                className="h-full"
                                 style={{
+                                  backgroundColor: "var(--chart-late)",
                                   width: `${(st.late / st.enrolled) * 100}%`,
                                 }}
                               />
@@ -520,7 +522,7 @@ export function ClassesView({
                               setPendingDeleteId(null);
                               onToast(`Deleted ${cls.name}`, "info");
                             }}
-                            className="h-8 px-2.5 rounded-lg bg-[#DC2626] text-white text-[12px] font-medium cursor-pointer"
+                            className="h-8 px-2.5 rounded-lg bg-[#991B1B] text-white text-[12px] font-medium cursor-pointer"
                           >
                             Confirm
                           </button>

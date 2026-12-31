@@ -1,7 +1,7 @@
 import type { RecognitionSettings } from "@/types/attendance";
 import { isValidHHMM, TIMEZONE_OPTIONS } from "@/lib/date";
 
-const SETTINGS_KEY = "fasr_settings_v1";
+const SETTINGS_KEY = "fasr_settings_v2";
 const ALLOWED_TIMEZONES = new Set(TIMEZONE_OPTIONS.map((o) => o.value));
 
 export const DEFAULT_SETTINGS: RecognitionSettings = {
@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: RecognitionSettings = {
   hideUnknownInProjector: false,
   kioskPinHash: "",
   captureTarget: 20,
-  theme: "dark",
+  theme: "light",
 };
 
 export function loadSettings(): RecognitionSettings {
@@ -72,7 +72,7 @@ export function loadSettings(): RecognitionSettings {
         parsed.captureTarget === 35 || parsed.captureTarget === 50
           ? parsed.captureTarget
           : 20,
-      theme: parsed.theme === "light" ? "light" : "dark",
+      theme: parsed.theme === "dark" ? "dark" : "light",
     };
   } catch {
     return DEFAULT_SETTINGS;

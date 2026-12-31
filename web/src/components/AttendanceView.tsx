@@ -404,7 +404,7 @@ export function AttendanceView({
 
       {showManualModal ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/60"
           role="dialog"
           aria-modal="true"
           aria-labelledby="manual-mark-title"
@@ -527,8 +527,8 @@ export function AttendanceView({
                       className={`h-9 rounded-lg text-[13px] font-medium transition-colors cursor-pointer ${
                         manualStatus === st
                           ? st === "Present"
-                            ? "bg-[#047857] text-white"
-                            : "bg-[#B45309] text-white"
+                            ? "bg-[#14532D] text-white"
+                            : "bg-[#9A3412] text-white"
                           : "surface-raised text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                       }`}
                     >

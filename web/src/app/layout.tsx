@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--font-inter",
+  variable: "--font-sans-face",
   display: "swap",
 });
 
@@ -18,21 +18,20 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "Face Attendance System Recognizer",
-  description:
-    "Automated student attendance workspace powered by real-time browser face recognition, multi-angle dataset capture, closing-time checks, analytics, and CSV export.",
+  description: "Campus attendance and face verification portal.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F8FAFC" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B0F19" },
+    { media: "(prefers-color-scheme: light)", color: "#F7F6F3" },
+    { media: "(prefers-color-scheme: dark)", color: "#121110" },
   ],
 };
 
-// Prevents light/dark flash on initial paint before hydration
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('fasr_settings_v1');var theme='dark';if(raw){var p=JSON.parse(raw);if(p&&p.theme==='light')theme='light';}if(theme==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){document.documentElement.classList.add('dark');}})();`;
+// Defaults to warm alabaster light theme; avoids flash before hydration
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem('fasr_settings_v2');var theme='light';if(raw){var p=JSON.parse(raw);if(p&&p.theme==='dark')theme='dark';}if(theme==='dark'){document.documentElement.classList.add('dark');}else{document.documentElement.classList.remove('dark');}}catch(e){document.documentElement.classList.remove('dark');}})();`;
 
 export default function RootLayout({
   children,
@@ -42,7 +41,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} dark`}
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>
